@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from dataclasses import dataclass, field
 from importlib import metadata, resources
 from typing import Optional
@@ -63,6 +64,13 @@ def tools() -> list[Tool]:
             t.installed = True
             t.version = t.info.get("version") or t.version
         t.on_path = shutil.which(t.command or t.name)
+        if not t.installed and t.on_path:                          # the tools live in their own environments: its command on the PATH is found anyway
+            t.installed, t.info = True, {"elsewhere": True}
+            try:
+                out = subprocess.run([t.on_path, "--version"], capture_output=True, text=True, timeout=10).stdout.strip().split()
+                t.version = out[-1] if out else None
+            except Exception:
+                pass
     return sorted(out.values(), key=lambda t: (not t.installed, t.name))
 
 
@@ -74,6 +82,8 @@ def doctor() -> list[tuple[str, str, str]]:
             continue
         if not t.on_path:
             rows.append((t.name, "bad", f"installed ({t.version}) but `{t.command}` is not on the PATH: flexitools install wrapper {t.name}"))
+        elif t.info.get("elsewhere"):
+            rows.append((t.name, "warn", f"{t.version or '?'}, {t.on_path}: in another environment than this one; whether it registers itself cannot be seen from here"))
         elif not t.registered:
             rows.append((t.name, "warn", f"{t.version}, {t.on_path}; does not register itself with flexitools yet"))
         else:
