@@ -67,8 +67,8 @@ def tools() -> list[Tool]:
         if not t.installed and t.on_path:                          # the tools live in their own environments: its command on the PATH is found anyway
             t.installed, t.info = True, {"elsewhere": True}
             try:
-                out = subprocess.run([t.on_path, "--version"], capture_output=True, text=True, timeout=10).stdout.strip().split()
-                t.version = out[-1] if out else None
+                ver = subprocess.run([t.on_path, "--version"], capture_output=True, text=True, timeout=10).stdout.strip().split()
+                t.version = ver[-1] if ver else None
             except Exception:
                 pass
     return sorted(out.values(), key=lambda t: (not t.installed, t.name))
