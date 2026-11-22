@@ -1,0 +1,121 @@
+"""The routing catalog: which backend and model does what, for which language: entries, layers, candidates with the reasons they cannot be used, the choice.
+
+A tool hosts no models: an entry records only where a model comes from, its licence and restrictions, and what it covers. Entries come from the tool's bundled
+``catalog/builtins.json``, then ``<home>/catalog/*.json`` (the user's own), then any extra folders (later ones override earlier ones by id). Routing picks the best entry
+whose backend is usable here. What *best* means is partly the tool's: flexocr prefers the wanted kind of source (print / manuscript) and mode; flexasr will prefer something
+else. So :func:`candidates` and :func:`choose` take ``rank`` and ``extra_why`` functions from the tool; the common rules (usable backend, language covered, needed options given,
+restricted licences only when allowed, ``explicit`` entries only when asked for by name) are here.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from typing import Any, Callable, Optional, Type, TypeVar
+
+from .backends import Registered, availability
+
+E = TypeVar("E", bound="Entry")
+
+
+@dataclass
+class Entry:
+    id: str
+    task: str
+    provider: str
+    source: Optional[str] = None
+    revision: Optional[str] = None
+    licence: Optional[str] = None
+    licence_verified: bool = False
+    restricted: list[str] = field(default_factory=list)
+    languages: list[str] = field(default_factory=lambda: ["*"])
+    scripts: list[str] = field(default_factory=lambda: ["*"])     # ISO 15924 (Latn, Latf, Cyrl, ...)
+    priority: int = 0
+    explicit: bool = False                    # only used when asked for by id or backend (never routed to)
+    needs: list[str] = field(default_factory=list)   # options that must be set (e.g. a model file)
+    options: dict[str, Any] = field(default_factory=dict)
+    note: str = ""
+    warning: str = ""
+
+    def covers(self, lang: Optional[str]) -> bool:
+        return "*" in self.languages or (lang is not None and lang in self.languages)
+
+
+def read_layer(f: Path) -> list[dict]:
+    d = json.loads(f.read_text(encoding="utf-8"))
+    return d.get("models", []) if isinstance(d, dict) else list(d)
+
+
+def load(entry_cls: Type[E], bundled: Path, user_catalog: Optional[Path] = None, extra_dirs: Optional[list[Path]] = None) -> dict[str, E]:
+    """The entries by id: the bundled file, then the user's folder, then the extra folders; a later layer overrides an earlier one."""
+    layers = [read_layer(bundled)]
+    for d in ([user_catalog] if user_catalog else []) + list(extra_dirs or []):
+        if d and d.is_dir():
+            layers += [read_layer(f) for f in sorted(d.glob("*.json"))]
+    known = {f.name for f in fields(entry_cls)}
+    return {e["id"]: entry_cls(**{k: v for k, v in e.items() if k in known}) for layer in layers for e in layer}
+
+
+@dataclass
+class Choice:
+    provider: Registered
+    entry: Optional[Entry]
+    notes: list[str] = field(default_factory=list)
+
+
+class NoChoice(RuntimeError):
+    pass
+
+
+def candidates(task: str, lang: Optional[str], allow_restricted: bool, entries: dict, providers: dict[str, Registered], given: Optional[dict] = None, *,
+               rank: Optional[Callable[[Entry], tuple]] = None, extra_why: Optional[Callable[[Entry], list[str]]] = None):
+    """Every entry for ``task``, best first, as (rank, entry, registered backend, reasons it cannot be used here: empty = usable).
+    given: the options the run sets for this task, which count for an entry's needs too."""
+    out = []
+    for e in entries.values():
+        if e.task != task:
+            continue
+        why = []
+        reg = providers.get(e.provider)
+        if reg is None:
+            why.append(f"engine {e.provider!r} not installed")
+        elif reg.error:
+            why.append(reg.error)
+        else:
+            av = availability(reg.spec)
+            if not av.usable:
+                why.append(av.reason)
+        if not e.covers(lang):
+            why.append(f"does not cover language {lang}")
+        missing = [o for o in e.needs if not (e.options.get(o) or (given or {}).get(o))]
+        if missing:
+            why.append("needs " + ", ".join(missing) + " (set it in a catalog entry of your own, in the tool's catalog folder, or on the command line)")
+        if e.restricted and not allow_restricted:
+            why.append("restricted licence (" + ", ".join(e.restricted) + "); allow with --allow-restricted")
+        why += (extra_why(e) if extra_why else [])
+        r = rank(e) if rank else (1 if lang and lang in e.languages else 0, e.priority)
+        out.append((r, e, reg, why))
+    out.sort(key=lambda t: t[0], reverse=True)
+    return out
+
+
+def choose(task: str, lang: Optional[str], entries: dict, providers: dict[str, Registered], *, allow_restricted: bool = False, given: Optional[dict] = None,
+           provider: Optional[str] = None, model: Optional[str] = None, rank: Optional[Callable[[Entry], tuple]] = None,
+           extra_why: Optional[Callable[[Entry], list[str]]] = None, notes: Optional[Callable[[Entry], list[str]]] = None) -> Choice:
+    """The best usable entry for the task, or one asked for by ``model`` (an id) or ``provider`` (a backend name). Raises NoChoice with every entry's reason."""
+    cands = candidates(task, lang, allow_restricted, entries, providers, given, rank=rank, extra_why=extra_why)
+    if model:
+        cands = [c for c in cands if c[1].id == model] or _none(f"no catalog entry {model!r} for {task}")
+    if provider:
+        cands = [c for c in cands if c[1].provider == provider] or _none(f"no catalog entry for engine {provider!r}")
+    for _, e, reg, why in cands:
+        if why or (e.explicit and not (model or provider)):
+            continue
+        return Choice(reg, e, notes(e) if notes else [])
+    lines = [f"  {e.id}: {'; '.join(why) or ('only when asked for' if e.explicit else '')}" for _, e, _, why in cands] or ["  (no entries)"]
+    raise NoChoice(f"no usable {task} engine for language {lang}:\n" + "\n".join(lines))
+
+
+def _none(msg: str):
+    raise NoChoice(msg)
