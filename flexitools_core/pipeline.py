@@ -64,14 +64,23 @@ def provenance(stage: str, backend, entry=None, options: Optional[dict] = None) 
     return rec
 
 
-def quiet() -> None:
-    """Download progress bars stay out of the log (a task page shows it)."""
+def quiet(verbose: bool = False, tool: str = "") -> None:
+    """The model libraries' own chatter stays out of the log (a task page shows it): progress bars, transformers' messages, repeated generation warnings.
+    Call it before those libraries are imported. ``verbose`` (or ``$<TOOL>_LIBS_VERBOSE``) leaves them on, for debugging a model."""
+    import warnings
+
+    if verbose or (tool and os.environ.get(f"{tool.upper()}_LIBS_VERBOSE")) or (tool and logging.getLogger(tool).isEnabledFor(logging.DEBUG)):
+        return
     os.environ.setdefault("TQDM_DISABLE", "1")
+    os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    for pattern in (r".*torch_dtype.*", r".*torchcodec.*", r".*max_new_tokens.*", r".*generation flags.*"):
+        warnings.filterwarnings("ignore", message=pattern)
 
 
-def run_stages(doc, settings, stages: tuple, registry: dict, run, order: Optional[tuple] = None) -> Any:
+def run_stages(doc, settings, stages: tuple, registry: dict, run, order: Optional[tuple] = None, keep_name: str = "doc") -> Any:
     """Run the named stages in the given order over doc; each is looked up in ``registry`` (name -> function). After each one its name goes on
-    ``doc.done`` and, with ``settings.keep_dir``, the document is saved as ``doc.<stage>.json``."""
+    ``doc.done`` and, with ``settings.keep_dir``, the document is saved as ``<keep_name>.<stage>.json``."""
     unknown = [st for st in stages if st not in registry]
     if unknown:
         raise ValueError(f"unknown stage(s) {', '.join(unknown)} (stages: {', '.join(order or registry)})")
@@ -82,5 +91,5 @@ def run_stages(doc, settings, stages: tuple, registry: dict, run, order: Optiona
         if keep:
             keep = Path(keep)
             keep.mkdir(parents=True, exist_ok=True)
-            (keep / f"doc.{st}.json").write_text(doc.to_json(), encoding="utf-8")
+            (keep / f"{keep_name}.{st}.json").write_text(doc.to_json(), encoding="utf-8")
     return doc

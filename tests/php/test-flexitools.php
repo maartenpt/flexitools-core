@@ -67,4 +67,24 @@ ok(ft_job($cfg, $id2)['status'] === 'failed' && file_get_contents("xmlfiles/new.
 $id3 = ft_start_task($cfg, "k", "x", array("sh", "-c", "exit 1"), "me", "bad");
 for ( $i = 0; $i < 50 && ft_job($cfg, $id3)['status'] === 'running'; $i++ ) usleep(100000);
 ok(ft_job($cfg, $id3)['status'] === 'failed' && count(ft_jobs($cfg)) == 3 && ft_job($cfg, "../x") === null, "failed status, the list, a bad id");
+// a lock refuses a second job on the same source; stop gives "cancelled"; the target's folder is made; every lock listed
+$id4 = ft_start_task($cfg, "srcL", "run", array("sh", "-c", "sleep 5"), "me", "long", array(), array("lock" => true, "serial" => true));
+ok($id4 !== null && ft_start_task($cfg, "srcL", "run", array("true"), "me", "second", array(), array("lock" => true)) === null, "a locked source starts nothing more");
+$locks = ft_locks($cfg);
+ok(isset($locks["srcL"]) && $locks["srcL"]['id'] === $id4, "ft_locks: source => job");
+for ( $i = 0; $i < 30 && !file_exists("tmp/jobs/$id4.pid"); $i++ ) usleep(100000);
+usleep(300000);
+ok(in_array(ft_job($cfg, $id4)['status'], array('queued', 'running')), "a started serial job is queued or running");
+ok(ft_stop_job($cfg, ft_job($cfg, $id4)) >= 1, "stop signals the job's processes");
+for ( $i = 0; $i < 50 && in_array(ft_job($cfg, $id4)['status'], array('queued', 'running')); $i++ ) usleep(100000);
+ok(ft_job($cfg, $id4)['status'] === 'cancelled' && ft_lock_info($cfg, "srcL") === null, "a stopped job is cancelled and its lock gone");
+$id5 = ft_start_task($cfg, "srcN", "run", array("sh", "-c", "echo n > tmp/jobs/r5.xml"), "me", "new folder", array('id' => 'ignored'), array("out" => "tmp/jobs/r5.xml", "target" => "xmlfiles/sub/dir/n.xml"));
+for ( $i = 0; $i < 50 && ft_job($cfg, $id5)['status'] === 'running'; $i++ ) usleep(100000);
+ok($id5 !== 'ignored' && ft_job($cfg, $id5)['status'] === 'done' && file_get_contents("xmlfiles/sub/dir/n.xml") === "n\n", "the target's folder is made; a given id is not used");
+// an older flexasr job (its runner wrote ID.status) is read as it was
+file_put_contents("tmp/jobs/20250101-000000-abcdef.json", json_encode(array('id' => '20250101-000000-abcdef', 'started' => '2025-01-01T00:00:00')));
+file_put_contents("tmp/jobs/20250101-000000-abcdef.status", "done\n");
+ok(ft_job($cfg, '20250101-000000-abcdef')['status'] === 'done', "an older job's own status file");
+file_put_contents("tmp/jobs/20250101-000000-abcdef.status", "running\n");
+ok(ft_job($cfg, '20250101-000000-abcdef')['status'] === 'failed', "an older job that says running without a process failed");
 print "$n checks, $fails failed\n"; exit($fails ? 1 : 0);

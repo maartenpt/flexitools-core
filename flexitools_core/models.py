@@ -48,10 +48,17 @@ def cache_home() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 
 
+def hub_cache() -> Path:
+    """Where the Hugging Face Hub keeps what it downloads: $HF_HUB_CACHE, else $HF_HOME/hub, else the user's cache folder."""
+    if os.environ.get("HF_HUB_CACHE"):
+        return Path(os.environ["HF_HUB_CACHE"])
+    return Path(os.environ.get("HF_HOME") or cache_home() / "huggingface") / "hub"
+
+
 def hf_probe(repo: str, download_mb: Optional[float] = None) -> Status:
     """A model on the Hugging Face Hub (``org/name``): whether it is in the cache and its size there. Uses huggingface_hub's own scan when it is installed, the folder otherwise."""
     st = Status()
-    root = cache_home() / "huggingface" / "hub"
+    root = hub_cache()
     d = root / ("models--" + repo.replace("/", "--"))
     st.where = str(d)
     try:
@@ -116,9 +123,16 @@ def installed_only(rows: list[dict]) -> list[dict]:
 
 
 def total_disk(rows: list[dict]) -> int:
-    """The bytes on the disk, files shared by several entries (docTR's detector) counted once."""
+    """The bytes on the disk, files shared by several entries (docTR's detector) counted once; an entry known only by its folder and size (a Hub
+    repository) counts once per folder."""
     seen, total = set(), 0
     for r in rows:
+        if not r.get("files") and r.get("downloaded") and r.get("disk_bytes"):
+            key = r.get("where") or r["id"]
+            if key not in seen:
+                seen.add(key)
+                total += r["disk_bytes"]
+            continue
         for f in r.get("files", []):
             if f not in seen:
                 seen.add(f)
@@ -132,16 +146,18 @@ def total_disk(rows: list[dict]) -> int:
 def format_table(rows: list[dict], lang: Optional[str], kind: str = "") -> str:
     """The table `info models` prints."""
     rated = any(r.get("speed") or r.get("accuracy") for r in rows)
-    out = [f"{'model':26} {'task':9} {'backend':10} {'state':16} {'on disk / to download':22} languages  " + ("speed/acc  " if rated else "") + "licence"]
+    bw = max([10] + [len(r["backend"]) for r in rows])
+    tw = max([9] + [len(r["task"]) for r in rows])
+    out = [f"{'model':26} {'task':{tw}} {'backend':{bw}} {'state':16} {'on disk / to download':22} {'languages':10} " + ("speed/acc  " if rated else "") + "licence"]
     for r in rows:
         size = human(r["disk_bytes"]) if r["downloaded"] and r["disk_bytes"] else (f"~{human(r['download_mb'] * 1048576)} to fetch" if r["download_mb"] else ("bundled / given" if r["downloaded"] is None else "?"))
-        langs_ = ",".join(r["languages"]) if r["languages"] != ["*"] else "any"
+        langs_ = "any" if r["languages"] == ["*"] else (",".join(r["languages"]) if len(r["languages"]) <= 2 else f"{len(r['languages'])} langs")
         mark = (" +" if r.get("user_preferred") else "") + (" *" if r["recommended"] else "")
         rate = (f"{r.get('speed') or '-'}/{r.get('accuracy') or '-'}".ljust(9) + "  ") if rated else ""
-        out.append(f"{r['id'] + mark:26} {r['task']:9} {r['backend']:10} {r['state']:16} {size:22} {langs_:9}  {rate}{r['licence'] or '?'}"
+        out.append(f"{r['id'] + mark:26} {r['task']:{tw}} {r['backend']:{bw}} {r['state']:16} {size:22} {langs_:10} {rate}{r['licence'] or '?'}"
                    + ("" if r["covers_language"] or not lang else f"  (not {lang})"))
         if r["state"] == "backend missing" and r["why_not"]:
-            out.append(f"{'':26} {r['why_not'][0][:90]}")
+            out.append(f"{'':26} {r['why_not'][0][:100]}")
     if any(r.get("user_preferred") for r in rows):
         out.append("\n+ your own preference (config); it is used instead of the router's choice.")
     if rated:
