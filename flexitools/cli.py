@@ -1,0 +1,57 @@
+"""``flexitools``: list (which tools exist, which are installed), doctor (what is wrong), install wrapper TOOL (a plain command for a tool)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from . import __version__, directory
+from .util import human
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="flexitools", description="The directory of the flexi* tools and what they share")
+    ap.add_argument("--version", action="version", version=f"flexitools {__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("list", help="the tools of the family, which are installed here, their versions")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--all", action="store_true", help="also the tools that are not installed")
+    sub.add_parser("doctor", help="what is wrong: installed tools whose command is not on the PATH, tools that do not register themselves")
+    p = sub.add_parser("install", help="install a plain command for a tool")
+    p.add_argument("what", choices=("wrapper",))
+    p.add_argument("tool", help="the tool (its package must be installed in the venv)")
+    p.add_argument("--path")
+    p.add_argument("--venv")
+    p.add_argument("--force", action="store_true")
+    a = ap.parse_args(argv)
+    if a.cmd == "list":
+        ts = directory.tools()
+        if a.json:
+            print(json.dumps([t.__dict__ for t in ts], ensure_ascii=False, indent=1))
+            return 0
+        for t in ts:
+            if not t.installed and not a.all:
+                continue
+            state = f"{t.version or '?'}" if t.installed else "not installed"
+            print(f"{t.name:12} {t.task:10} {state:14} {t.on_path or '(not on the PATH)' if t.installed else '':50} {t.does if a.all or not t.installed else ''}")
+        if not a.all:
+            print("\n(--all: the tools that are not installed here too)")
+        return 0
+    if a.cmd == "doctor":
+        bad = 0
+        for name, st, what in directory.doctor():
+            print(f"{'ok' if st == 'ok' else ('!!' if st == 'bad' else '..'):3}{name:12} {what}")
+            bad += st == "bad"
+        return 1 if bad else 0
+    if a.cmd == "install":
+        from .launcher import install
+        return install(a.tool, a.path, a.venv, a.force)
+    return 0
+
+
+def run_cli():
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use flexitools in your research, please cite it as below."
+type: software
+title: "flexitools"
+abstract: "The directory of the flexitools and what they share: model and backend plumbing, config, wrappers, byte-preserving XML write-back."
+authors:
+  - family-names: Janssen
+    given-names: Maarten
+    affiliation: "Institute of Formal and Applied Linguistics, Charles University"
+license: MIT
+repository-code: "https://github.com/ufal/flexitools"
