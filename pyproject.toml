@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "flexitools"
+name = "flexitools-core"
 dynamic = ["version"]
 description = "The directory of the flexitools and what they share: config, wrappers, model state, byte-preserving XML write-back"
 readme = "README.md"
@@ -16,16 +16,16 @@ dependencies = []          # standard library only: depending on this costs noth
 test = ["pytest"]
 
 [project.scripts]
-flexitools = "flexitools.cli:run_cli"
+flexitools = "flexitools_core.cli:run_cli"
 
 [project.entry-points."flexitools.tools"]
 # every tool registers itself here:  flexocr = "flexocr:tool_info"  (a function returning a dict, see flexitools/directory.py)
 
 [tool.setuptools.packages.find]
-include = ["flexitools*"]
+include = ["flexitools_core*"]
 
 [tool.setuptools.dynamic]
-version = {attr = "flexitools.__version__"}
+version = {attr = "flexitools_core.__version__"}
 
 [tool.setuptools.package-data]
-flexitools = ["tools.json"]
+flexitools_core = ["tools.json"]

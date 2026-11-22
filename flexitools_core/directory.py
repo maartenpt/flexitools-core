@@ -29,7 +29,7 @@ class Tool:
 
 
 def known() -> list[dict]:
-    return json.loads(resources.files("flexitools").joinpath("tools.json").read_text(encoding="utf-8"))["tools"]
+    return json.loads(resources.files("flexitools_core").joinpath("tools.json").read_text(encoding="utf-8"))["tools"]
 
 
 def _registered() -> dict[str, dict]:
