@@ -37,9 +37,26 @@ class Entry:
     options: dict[str, Any] = field(default_factory=dict)
     note: str = ""
     warning: str = ""
+    preferred: list[str] = field(default_factory=list)   # the languages it is the recommended entry for ("*": any), as flexipipe's `preferred`
+    speed: Optional[int] = None               # 1 (slow) .. 5 (fast), when measured; shown, not routed on
+    accuracy: Optional[int] = None            # 1 .. 5, when measured (a `try` report); shown, not routed on
 
     def covers(self, lang: Optional[str]) -> bool:
         return "*" in self.languages or (lang is not None and lang in self.languages)
+
+    def preferred_for(self, lang: Optional[str]) -> bool:
+        return "*" in self.preferred or (lang is not None and lang in self.preferred)
+
+
+def languages(entries: dict, task: Optional[str] = None) -> dict[str, list[str]]:
+    """{language: [entry ids]} for the entries (of one task) that name languages; "*" holds the entries for any language."""
+    out: dict[str, list[str]] = {}
+    for e in entries.values():
+        if task and e.task != task or getattr(e, "explicit", False):
+            continue
+        for lang in e.languages or []:
+            out.setdefault(lang, []).append(e.id)
+    return out
 
 
 def read_layer(f: Path) -> list[dict]:
@@ -62,6 +79,7 @@ class Choice:
     provider: Registered
     entry: Optional[Entry]
     notes: list[str] = field(default_factory=list)
+    options: dict[str, Any] = field(default_factory=dict)   # options the choice brings (a preference's model file), below the run's own
 
 
 class NoChoice(RuntimeError):
@@ -94,7 +112,7 @@ def candidates(task: str, lang: Optional[str], allow_restricted: bool, entries: 
         if e.restricted and not allow_restricted:
             why.append("restricted licence (" + ", ".join(e.restricted) + "); allow with --allow-restricted")
         why += (extra_why(e) if extra_why else [])
-        r = rank(e) if rank else (1 if lang and lang in e.languages else 0, e.priority)
+        r = rank(e) if rank else (1 if e.preferred_for(lang) else 0, 1 if lang and lang in e.languages else 0, e.priority)
         out.append((r, e, reg, why))
     out.sort(key=lambda t: t[0], reverse=True)
     return out
@@ -102,9 +120,19 @@ def candidates(task: str, lang: Optional[str], allow_restricted: bool, entries: 
 
 def choose(task: str, lang: Optional[str], entries: dict, providers: dict[str, Registered], *, allow_restricted: bool = False, given: Optional[dict] = None,
            provider: Optional[str] = None, model: Optional[str] = None, rank: Optional[Callable[[Entry], tuple]] = None,
-           extra_why: Optional[Callable[[Entry], list[str]]] = None, notes: Optional[Callable[[Entry], list[str]]] = None) -> Choice:
-    """The best usable entry for the task, or one asked for by ``model`` (an id) or ``provider`` (a backend name). Raises NoChoice with every entry's reason."""
+           extra_why: Optional[Callable[[Entry], list[str]]] = None, notes: Optional[Callable[[Entry], list[str]]] = None,
+           prefer_model: Optional[str] = None, prefer_provider: Optional[str] = None, prefer_label: Optional[str] = None) -> Choice:
+    """The best usable entry for the task, or one asked for by ``model`` (an id) or ``provider`` (a backend name). Raises NoChoice with every entry's reason.
+    ``prefer_model`` / ``prefer_provider``: the user's preference (prefs.py); taken when usable, otherwise said in the notes and the router decides."""
     cands = candidates(task, lang, allow_restricted, entries, providers, given, rank=rank, extra_why=extra_why)
+    pnote = []
+    if (prefer_model or prefer_provider) and not (model or provider):
+        wanted = [c for c in cands if (c[1].id == prefer_model if prefer_model else c[1].provider == prefer_provider)]
+        for _, e, reg, why in wanted:
+            if not why:
+                return Choice(reg, e, ["your preference: " + e.id] + (notes(e) if notes else []))
+        what = prefer_label or prefer_model or prefer_provider
+        pnote = [f"your preference {what} cannot be used here ({'; '.join(wanted[0][3]) if wanted else 'not in the catalog for ' + task}); the router chooses instead"]
     if model:
         cands = [c for c in cands if c[1].id == model] or _none(f"no catalog entry {model!r} for {task}")
     if provider:
@@ -112,7 +140,7 @@ def choose(task: str, lang: Optional[str], entries: dict, providers: dict[str, R
     for _, e, reg, why in cands:
         if why or (e.explicit and not (model or provider)):
             continue
-        return Choice(reg, e, notes(e) if notes else [])
+        return Choice(reg, e, pnote + (notes(e) if notes else []))
     lines = [f"  {e.id}: {'; '.join(why) or ('only when asked for' if e.explicit else '')}" for _, e, _, why in cands] or ["  (no entries)"]
     raise NoChoice(f"no usable {task} engine for language {lang}:\n" + "\n".join(lines))
 

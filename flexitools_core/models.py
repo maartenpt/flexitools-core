@@ -83,8 +83,10 @@ def status(entry, reg, lang: Optional[str] = None, given: Optional[dict] = None,
     return got
 
 
-def info_rows(cands: Iterable[tuple], *, probes: Optional[dict[str, Probe]] = None, lang: Optional[str] = None, chosen: Optional[dict[str, str]] = None) -> list[dict]:
-    """Rows for `info models`. cands: (entry, registered backend, reasons it cannot be used) for every entry of every task; chosen: the router's choice per task."""
+def info_rows(cands: Iterable[tuple], *, probes: Optional[dict[str, Probe]] = None, lang: Optional[str] = None, chosen: Optional[dict[str, str]] = None,
+              user_choice: Optional[dict[str, str]] = None) -> list[dict]:
+    """Rows for `info models`. cands: (entry, registered backend, reasons it cannot be used) for every entry of every task; chosen: the router's choice per task;
+    user_choice: the entry the user's own preference (prefs.py) takes per task, when it can be used."""
     rows = []
     for e, reg, why in cands:
         st = status(e, reg, lang, None, probes)
@@ -92,6 +94,8 @@ def info_rows(cands: Iterable[tuple], *, probes: Optional[dict[str, Probe]] = No
         rows.append({"id": e.id, "task": e.task, "backend": e.provider, "recommended": (chosen or {}).get(e.task) == e.id, "state": st.state, "backend_installed": st.backend_ok,
                      "downloaded": st.downloaded, "disk_bytes": st.disk_bytes, "download_mb": st.download_mb, "where": st.where, "files": [f for f, _ in st.files],
                      "licence": e.licence, "restricted": e.restricted, "kinds": getattr(e, "kinds", []), "languages": e.languages, "covers_language": covers, "needs": e.needs,
+                     "preferred": getattr(e, "preferred_for", lambda _l: False)(lang), "user_preferred": (user_choice or {}).get(e.task) == e.id,
+                     "speed": getattr(e, "speed", None), "accuracy": getattr(e, "accuracy", None),
                      "note": e.note, "usable_now": st.ready and not [w for w in why if not w.startswith("needs ")] and covers,
                      "why_not": ([] if st.backend_ok else [st.backend_why]) + [w for w in why if w != st.backend_why]})
     return rows
@@ -104,6 +108,11 @@ def sort_rows(rows: list[dict], by: str = "state", main_task: str = "recognize")
     key = {"state": lambda r: (ORDER.get(r["state"], 3), r["task"] != main_task, r["id"]), "backend": lambda r: (r["backend"], r["task"] != main_task, r["id"]),
            "model": lambda r: r["id"], "task": lambda r: (r["task"] != main_task, r["id"])}[by]
     return sorted(rows, key=key)
+
+
+def installed_only(rows: list[dict]) -> list[dict]:
+    """`info models --installed`: what can run here now without a download (as flexipipe's `--installed`)."""
+    return [r for r in rows if r["state"] == "ready"]
 
 
 def total_disk(rows: list[dict]) -> int:
@@ -122,13 +131,20 @@ def total_disk(rows: list[dict]) -> int:
 
 def format_table(rows: list[dict], lang: Optional[str], kind: str = "") -> str:
     """The table `info models` prints."""
-    out = [f"{'model':26} {'task':9} {'backend':10} {'state':16} {'on disk / to download':22} languages  licence"]
+    rated = any(r.get("speed") or r.get("accuracy") for r in rows)
+    out = [f"{'model':26} {'task':9} {'backend':10} {'state':16} {'on disk / to download':22} languages  " + ("speed/acc  " if rated else "") + "licence"]
     for r in rows:
         size = human(r["disk_bytes"]) if r["downloaded"] and r["disk_bytes"] else (f"~{human(r['download_mb'] * 1048576)} to fetch" if r["download_mb"] else ("bundled / given" if r["downloaded"] is None else "?"))
         langs_ = ",".join(r["languages"]) if r["languages"] != ["*"] else "any"
-        out.append(f"{r['id'] + (' *' if r['recommended'] else ''):26} {r['task']:9} {r['backend']:10} {r['state']:16} {size:22} {langs_:9}  {r['licence'] or '?'}"
+        mark = (" +" if r.get("user_preferred") else "") + (" *" if r["recommended"] else "")
+        rate = (f"{r.get('speed') or '-'}/{r.get('accuracy') or '-'}".ljust(9) + "  ") if rated else ""
+        out.append(f"{r['id'] + mark:26} {r['task']:9} {r['backend']:10} {r['state']:16} {size:22} {langs_:9}  {rate}{r['licence'] or '?'}"
                    + ("" if r["covers_language"] or not lang else f"  (not {lang})"))
         if r["state"] == "backend missing" and r["why_not"]:
             out.append(f"{'':26} {r['why_not'][0][:90]}")
+    if any(r.get("user_preferred") for r in rows):
+        out.append("\n+ your own preference (config); it is used instead of the router's choice.")
+    if rated:
+        out.append("speed/acc: ratings 1 (low) to 5 (high), where measured.")
     out.append(f"\n* the router's choice for {lang or 'any language'}{', ' + kind if kind else ''}.   {human(total_disk(rows))} of models on the disk. A model that is not downloaded is fetched the first time it is used.")
     return "\n".join(out)

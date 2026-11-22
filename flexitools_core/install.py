@@ -65,3 +65,21 @@ def install(spec: ProviderSpec, home: Path, python: str = sys.executable, out: C
     if not dry_run:
         extend_path(home)
     return True, f"{spec.name} installed" if not dry_run else f"{spec.name}: nothing run (dry run)"
+
+
+def install_model(spec: ProviderSpec, model: str, dry_run: bool = False) -> tuple[bool, str]:
+    """`<tool> install model BACKEND/MODEL`: the backend fetches it (spec.fetch_model), or what to do instead is said. Never run without being asked."""
+    if spec.fetch_model:
+        try:
+            return spec.fetch_model(model, dry_run=dry_run)
+        except (RuntimeError, OSError, ValueError) as e:
+            return False, f"{spec.name}/{model}: {e}"
+    return False, f"{spec.name} has no model download of its own: " + (spec.model_instructions or spec.install_instructions or "see its home page" + (f" ({spec.url})" if spec.url else ""))
+
+
+def split_model_ref(ref: str) -> tuple[str, str]:
+    """``BACKEND/MODEL`` or ``BACKEND:MODEL`` -> (backend, model); the model may contain further slashes (a Hub repository)."""
+    cut = min((i for i in (ref.find("/"), ref.find(":")) if i > 0), default=-1)   # whichever comes first: a DOI or Hub id may hold the other
+    if cut > 0 and ref[cut + 1:]:
+        return ref[:cut], ref[cut + 1:]
+    raise ValueError(f"{ref!r}: expected BACKEND/MODEL")

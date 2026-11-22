@@ -21,6 +21,10 @@ spec = ProviderSpec(
     reads_layout=True,                                 # flexocr: can read the lines of a layout another engine made
     description="One line for `info backends`", url="https://github.com/me/myengine",
     install_instructions="pip install flexocr-myengine",           # shown when it is not installed
+    packages=("myengine",), own_env="",                # what `<tool> install myengine` pip-installs (own_env: into an environment of its own)
+    model_option="model",                              # the option naming its model, so `--task-backend recognize=myengine:FILE` and preferences can set it
+    fetch_model=lambda m, dry_run=False: (True, "..."), # `<tool> install model myengine/ID`: fetch it when asked (never on its own)
+    model_instructions="models come from …",           # or: how its models are got, shown by `install model`
 )
 ```
 
@@ -73,7 +77,8 @@ An entry says where a model comes from, its licence, what it covers; the router 
              "note": "trained on …", "restricted": []}]}
 ```
 
-`needs` lists options that must be given (a model file); `restricted` lists licence restrictions (non-commercial ...), which only apply with `--allow-restricted`; `explicit` keeps an entry
+`preferred` lists the languages for which the entry is the recommended one (`["*"]`: any; it ranks before `priority`), as flexipipe's `preferred` flag; `speed` and `accuracy` (1 to 5)
+are shown by `info models` when measured, not routed on. `needs` lists options that must be given (a model file); `restricted` lists licence restrictions (non-commercial ...), which only apply with `--allow-restricted`; `explicit` keeps an entry
 from ever being chosen automatically. *(Not yet: a package shipping its own entries through an entry point; today the user adds the JSON file, or flexocr's catalog lists it.)*
 
 ## 5. Models on the disk

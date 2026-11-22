@@ -39,6 +39,9 @@ class ProviderSpec:
     own_env: str = ""                          # or: a pip requirement installed into its own environment (<home>/envs/NAME), for engines whose dependencies clash
     install_instructions: str = ""             # what to do when it is not installed ("pip install flexocr-pero"); shown by `info backends`
     model_registry_url: Optional[str] = None   # a registry of its models, when it is not in the family's registry repository
+    model_option: str = ""                     # the option that names its model (kraken: "model"), so `TASK=BACKEND:MODEL` can set it
+    fetch_model: Optional[Callable[..., tuple]] = None   # fetch(model, dry_run=False) -> (ok, message): `<tool> install model BACKEND/MODEL`
+    model_instructions: str = ""               # how its models are got when there is no fetch_model (shown by `install model`)
 
 
 @dataclass
