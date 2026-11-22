@@ -193,7 +193,8 @@ def insert_before_close(text: str, parent: Tag, markup: str) -> Tuple[str, int, 
     if ws_start > 0 and text[ws_start - 1] == "\n":
         indent = text[ws_start:pos]
         step = "\t" if "\t" in indent else "  "
-        piece = step + markup + "\n" + indent
+        eol = "\r\n" if text[ws_start - 2:ws_start] == "\r\n" else "\n"       # a file with CRLF line ends keeps them (the old copies wrote a bare LF)
+        piece = step + markup + eol + indent
     else:
         piece = markup
     return text[:pos] + piece + text[pos:], pos, pos, piece
