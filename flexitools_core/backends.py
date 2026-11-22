@@ -35,6 +35,8 @@ class ProviderSpec:
     probe: Optional[Callable[[], str]] = None  # a further check: "" when usable, else why not (an engine in its own environment)
     description: str = ""
     url: Optional[str] = None                  # the backend's home page or project repository
+    packages: tuple[str, ...] = ()             # pip requirements `<tool> install backend` puts into the running Python
+    own_env: str = ""                          # or: a pip requirement installed into its own environment (<home>/envs/NAME), for engines whose dependencies clash
     install_instructions: str = ""             # what to do when it is not installed ("pip install flexocr-pero"); shown by `info backends`
     model_registry_url: Optional[str] = None   # a registry of its models, when it is not in the family's registry repository
 
