@@ -17,13 +17,17 @@ def main(argv=None) -> int:
     p = sub.add_parser("list", help="the tools of the family, which are installed here, their versions")
     p.add_argument("--json", action="store_true")
     p.add_argument("--all", action="store_true", help="also the tools that are not installed")
-    sub.add_parser("doctor", help="what is wrong: installed tools whose command is not on the PATH, tools that do not register themselves")
+    p = sub.add_parser("doctor", help="what is wrong: commands not on the PATH, commands that do not start (wrong environment, missing module), tools that do not register themselves")
+    p.add_argument("--no-run", action="store_true", help="do not start the commands (--help), only look")
+    p = sub.add_parser("settings", help="where each tool's command is, which Python it runs, and the variables that change that")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("install", help="install a plain command for a tool")
     p.add_argument("what", choices=("wrapper",))
     p.add_argument("tool", help="the tool (its package must be installed in the venv)")
     p.add_argument("--path")
     p.add_argument("--venv")
     p.add_argument("--force", action="store_true")
+    p.add_argument("--add-to-path", dest="add_path", action="store_true", default=None, help="put the directory on the PATH in the shell's startup file when it is not there (asked when interactive)")
     a = ap.parse_args(argv)
     if a.cmd == "list":
         ts = directory.tools()
@@ -40,13 +44,22 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "doctor":
         bad = 0
-        for name, st, what in directory.doctor():
+        for name, st, what in directory.doctor(run=not a.no_run):
             print(f"{'ok' if st == 'ok' else ('!!' if st == 'bad' else '..'):3}{name:12} {what}")
             bad += st == "bad"
         return 1 if bad else 0
+    if a.cmd == "settings":
+        from . import settings
+        info = settings.collect()
+        if a.json:
+            info["tools"] = [s.__dict__ for s in info["tools"]]
+            print(json.dumps(info, ensure_ascii=False, indent=1))
+        else:
+            print(settings.render(info))
+        return 0
     if a.cmd == "install":
         from .launcher import install
-        return install(a.tool, a.path, a.venv, a.force)
+        return install(a.tool, a.path, a.venv, a.force, add_path=a.add_path)
     return 0
 
 

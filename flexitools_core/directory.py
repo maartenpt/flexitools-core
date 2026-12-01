@@ -12,7 +12,10 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from importlib import metadata, resources
+from pathlib import Path
 from typing import Optional
+
+from . import environments
 
 
 @dataclass
@@ -64,6 +67,9 @@ def tools() -> list[Tool]:
             t.installed = True
             t.version = t.info.get("version") or t.version
         t.on_path = shutil.which(t.command or t.name)
+        rec = environments.load().get(t.name)
+        if not t.installed and rec and rec.get("version") and (Path(rec["venv"]) / "bin" / "python").exists():      # it ran in another environment: it said where
+            t.installed, t.version, t.info = True, rec.get("version"), {"elsewhere": True, "venv": rec["venv"]}
         if not t.installed and t.on_path:                          # the tools live in their own environments: its command on the PATH is found anyway
             t.installed, t.info = True, {"elsewhere": True}
             try:
@@ -74,14 +80,45 @@ def tools() -> list[Tool]:
     return sorted(out.values(), key=lambda t: (not t.installed, t.name))
 
 
-def doctor() -> list[tuple[str, str, str]]:
-    """Checks: (tool, status ok|warn|bad, what). A tool that is installed but whose command is not on the PATH is the usual trouble."""
+def smoke(cmd: str, timeout: int = 60) -> Optional[str]:
+    """Run ``cmd --help``: None when it works, else the last line of what it said (a missing module, a missing Python ...)."""
+    try:
+        r = subprocess.run([cmd, "--help"], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return f"no answer within {timeout} s"
+    except OSError as e:
+        return f"cannot run: {e}"
+    if r.returncode == 0:
+        return None
+    lines = [l.strip() for l in (r.stderr or r.stdout or "").splitlines() if l.strip()]
+    return lines[-1] if lines else f"exit code {r.returncode}"
+
+
+def doctor(run: bool = True) -> list[tuple[str, str, str]]:
+    """Checks: (tool, status ok|warn|bad, what). A tool that is installed but whose command is not on the PATH is the usual trouble; with
+    ``run`` each command is also started (``--help``), which finds a command that points at an environment that lacks the tool or one of its
+    dependencies, and the Python a wrapper runs when that does not exist."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import settings
+    ts = [t for t in tools() if t.installed]
+    envs = {x.name: x for x in settings.collect()["tools"]}
+    failures = {}
+    if run:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for t, res in zip(ts, ex.map(lambda t: smoke(t.on_path) if t.on_path else None, ts)):
+                failures[t.name] = res
     rows = []
-    for t in tools():
-        if not t.installed:
-            continue
+    for t in ts:
+        e = envs.get(t.name)
+        runs = f" (runs {e.effective})" if e and e.effective else ""
         if not t.on_path:
             rows.append((t.name, "bad", f"installed ({t.version}) but `{t.command}` is not on the PATH: flexitools install wrapper {t.name}"))
+        elif e and e.ok is False:
+            rows.append((t.name, "bad", f"{t.on_path} runs {e.effective}, which does not exist: flexitools install wrapper {t.name} --venv DIR --force"))
+        elif failures.get(t.name):
+            rows.append((t.name, "bad", f"{t.on_path}{runs} does not start: {failures[t.name]}"))
+        elif t.info.get("venv"):
+            rows.append((t.name, "ok", f"{t.version}, {t.on_path}, runs in {t.info['venv']}"))
         elif t.info.get("elsewhere"):
             rows.append((t.name, "warn", f"{t.version or '?'}, {t.on_path}: in another environment than this one; whether it registers itself cannot be seen from here"))
         elif not t.registered:

@@ -53,3 +53,48 @@ def test_directory_knows_the_family_and_finds_installed_ones():
     assert {"flexipipe", "flexocr", "flexasr", "flexalign"} <= names
     assert all(t.name for t in directory.tools())
     assert util.human(1536) == "2 KB" and util.human(285 * 1024 ** 2) == "285 MB" and util.human(1.3 * 1024 ** 3) == "1.3 GB"
+
+
+def test_home_default_is_under_flexitools_and_keeps_an_existing_old_folder(tmp_path, monkeypatch):
+    monkeypatch.delenv("TTOOL_HOME", raising=False)
+    monkeypatch.setattr(home.Path, "home", lambda: tmp_path)
+    assert home.Home("ttool").dir() == tmp_path / ".flexitools" / "ttool"
+    (tmp_path / ".ttool").mkdir()
+    assert home.Home("ttool").dir() == tmp_path / ".ttool"            # made by an earlier version: kept
+    (tmp_path / ".flexitools" / "ttool").mkdir(parents=True)
+    assert home.Home("ttool").dir() == tmp_path / ".flexitools" / "ttool"   # the new one wins once it exists
+
+
+def test_wrapper_refuses_an_environment_without_the_tool(tmp_path, capsys):
+    msgs = []
+    assert launcher.install("nosuchtool_xyz", path=str(tmp_path), out=msgs.append) == 1
+    assert "not installed" in msgs[-1] and not (tmp_path / "nosuchtool_xyz").exists()
+
+
+def test_environment_is_recorded_when_a_tool_touches_its_home_and_found_by_the_wrapper(tmp_path, monkeypatch):
+    from flexitools_core import environments
+    monkeypatch.setenv("FLEXITOOLS_HOME", str(tmp_path))
+    home.Home("notatool")
+    assert environments.load() == {}                                  # only the tools of the family are recorded
+    monkeypatch.setattr(environments.metadata, "version", lambda n: "9.9")
+    home.Home("flexocr")
+    assert environments.venv_of("flexocr") is not None
+    assert environments.venv_of("flexocr") == __import__("pathlib").Path(__import__("sys").prefix)
+
+
+def test_a_tool_not_installed_here_is_not_recorded_as_running_here(tmp_path, monkeypatch):
+    from flexitools_core import environments
+    monkeypatch.setenv("FLEXITOOLS_HOME", str(tmp_path))
+    monkeypatch.setattr(environments.metadata, "version", lambda n: (_ for _ in ()).throw(environments.metadata.PackageNotFoundError(n)))
+    home.Home("flexocr")
+    assert environments.load() == {}
+
+
+def test_smoke_finds_a_command_that_does_not_start(tmp_path):
+    bad = tmp_path / "bad"
+    bad.write_text("#!/bin/sh\necho 'ModuleNotFoundError: No module named requests' >&2\nexit 1\n"); bad.chmod(0o755)
+    good = tmp_path / "good"
+    good.write_text("#!/bin/sh\necho usage\n"); good.chmod(0o755)
+    assert "No module named requests" in directory.smoke(str(bad))
+    assert directory.smoke(str(good)) is None
+    assert "cannot run" in directory.smoke(str(tmp_path / "missing"))

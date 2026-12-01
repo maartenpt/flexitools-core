@@ -2,13 +2,10 @@
  "comment": "The tools of the flexi* family: what each is for. Installed tools register themselves (entry point group flexitools.tools) and are matched to these by name.",
  "tools": [
   {"name": "flexiconv", "task": "convert", "does": "converts files between formats (TEI/TEITOK, CoNLL-U, ALTO, hOCR, PAGE, PDF ...)", "command": "flexiconv", "repo": "ufal/flexiconv"},
-  {"name": "flexipipe", "task": "nlp", "does": "tags, lemmatizes and parses text with many backends (UDPipe, spaCy, Stanza, flexitag ...); the reference for models and backends", "command": "flexipipe", "repo": "ufal/flexipipe"},
+  {"name": "flexipipe", "task": "nlp", "does": "tags, lemmatizes, parses and normalizes text with many backends (UDPipe, spaCy, Stanza, flexitag ...)", "command": "flexipipe", "repo": "ufal/flexipipe"},
   {"name": "flexalign", "task": "align", "does": "aligns versions of a text (units, tokens), makes collations", "command": "flexalign", "repo": "ufal/flexalign"},
   {"name": "flexasr", "task": "asr", "does": "transcribes audio to TEITOK XML with word timings", "command": "flexasr", "repo": "ufal/flexasr"},
   {"name": "flexocr", "task": "ocr/htr", "does": "page images to TEITOK XML with word boxes; boxes for an existing transcription; witnesses from page images", "command": "flexocr", "repo": "ufal/flexocr"},
-  {"name": "flexinorm", "task": "normalize", "does": "spelling normalization of historical text", "command": "flexinorm", "repo": "ufal/flexinorm"},
-  {"name": "flexencoder", "task": "index", "does": "turns TEITOK XML into indexes for Pando, CWB and Manatee", "command": "flexencoder", "repo": "ufal/flexencoder"},
-  {"name": "flexicorp", "task": "search", "does": "the multi-backend corpus layer (a Python library and CLI)", "command": "flexicorp", "repo": "ufal/flexicorp"},
   {"name": "xmltokenizer", "task": "tokenize", "does": "tokenizes XML while keeping its bytes", "command": "xmltokenizer", "repo": "ufal/xmltokenizer"}
  ]
 }
