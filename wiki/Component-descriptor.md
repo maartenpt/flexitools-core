@@ -23,8 +23,15 @@ that have no descriptor in this TEITOK (not installed here).
     }
 
 `level` is what a failing check counts as (default `bad`; `warn` for something that is fine for some uses). `after` skips the check unless that check passed
-(a check that loads a file needs the files to be there). `scope: "project"` marks a check that depends on the project the page is opened in (the page runs in the shared project), so it is skipped there. `fix` is shown only when the check does not pass. A component with a `requires` entry whose component has no
+(a check that loads a file needs the files to be there). `scope: "project"` marks a check that depends on the project the page is opened in (the page runs in the shared project), so it is skipped there. `fix` is shown only when the check does not pass, in plain words: the admin page is for people who may have no command line, so it never shows commands. `cli` is a list of the commands (or notes) for someone with access to the server; the command-line check `flexitools-doctor.php` prints them under the failing check, and `install` (text and commands) when the component is not fine. A component with a `requires` entry whose component has no
 descriptor here, or has problems of its own, is itself `bad` (`warn` when `optional`). A requirement can carry `present`, a check of the types below that says how to see that the component is there without a descriptor of its own (ttxmlcore ships with TEITOK: `{"type": "file_in_layer", "kind": "Sources", "file": "ttxmlcore.php"}`); when it passes, the requirement counts as met.
+
+## The command-line check
+
+    sudo -u www-data php teitok_modules/flexitools-doctor.php [--shared DIR] [--modules DIR] [--root DIR] [--no-network] [--refresh]
+
+It runs the same checks and the same repository overview as the page, as the user you run it as (use the web server's user: that is who has to be able to run the tools and write the folders), finds the layers from the options, the
+environment (`TT_SHARED`, `TT_MODULES`, `TT_GROUP`, `TT_ROOT`) or the TEITOK `.htaccess`, and exits with 0 (all fine), 1 (something to look at) or 2 (a problem). It changes nothing.
 
 ## Check types
 

@@ -7,15 +7,50 @@
   "manifest": "flexitools-teitok",
   "install": {
     "text": "From the checkout, as the account that runs the tools (or with FLEXITOOLS_VENV set to a folder the web server can read), then the TEITOK part:",
-    "commands": ["sh install.sh .", "sudo perl teitok_modules/install-flexitools.pl"]
+    "commands": [
+      "sh install.sh .",
+      "sudo perl teitok_modules/install-flexitools.pl"
+    ]
   },
   "checks": [
-    {"id": "command", "title": "The flexitools command", "type": "command_runs", "command": "flexitools", "args": "--version", "level": "warn",
-     "fix": "sh install.sh . (and make sure the command is on the PATH of the web server's user)"},
-    {"id": "files", "title": "Shared PHP files", "type": "files_present", "kind": "Sources",
-     "files": ["flexitools-jobs.php", "flexitools-guard.php", "flexitools-edit.php", "flexitools-xml.php"],
-     "fix": "sudo perl teitok_modules/install-flexitools.pl"},
-    {"id": "installed", "title": "Installed from one version", "type": "manifest_current", "component": "flexitools-teitok", "level": "warn",
-     "fix": "sudo perl teitok_modules/install-flexitools.pl"}
+    {
+      "id": "command",
+      "title": "The flexitools command",
+      "type": "command_runs",
+      "command": "flexitools",
+      "args": "--version",
+      "level": "warn",
+      "fix": "The flexitools command is not available to the web server's user.",
+      "cli": [
+        "cd /path/to/flexitools-core && sudo sh install.sh ."
+      ]
+    },
+    {
+      "id": "files",
+      "title": "Shared PHP files",
+      "type": "files_present",
+      "kind": "Sources",
+      "files": [
+        "flexitools-jobs.php",
+        "flexitools-guard.php",
+        "flexitools-edit.php",
+        "flexitools-xml.php"
+      ],
+      "fix": "The shared PHP files of flexitools are not all installed.",
+      "cli": [
+        "sudo perl /path/to/flexitools-core/teitok_modules/install-flexitools.pl"
+      ]
+    },
+    {
+      "id": "installed",
+      "title": "Installed from one version",
+      "type": "manifest_current",
+      "component": "flexitools-teitok",
+      "level": "warn",
+      "fix": "The installed files differ from what was installed, or no installer manifest was found.",
+      "cli": [
+        "sudo perl /path/to/flexitools-core/teitok_modules/install-flexitools.pl"
+      ]
+    }
   ]
 }

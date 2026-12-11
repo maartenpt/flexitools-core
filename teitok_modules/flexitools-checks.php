@@ -94,7 +94,7 @@
 		# Run one check of a descriptor: array(level ok|warn|bad|skip, what happened). LEVEL is what a failure counts as (default bad)
 		function fx_check ( $c, $done ) {
 			$fail = $c['level'] ?? "bad";
-			if ( ( $c['scope'] ?? "" ) == "project" ) return array("skip", "depends on the project: not checked here (this page runs in the shared project)");
+			if ( ( $c['scope'] ?? "" ) == "project" ) return array("skip", "depends on the project: not checked here");
 			if ( !empty($c['after']) && ( $done[$c['after']][0] ?? "bad" ) != "ok" ) return array("skip", "not run: it needs the check \"" . $c['after'] . "\" to pass");
 			switch ( $c['type'] ?? "" ) {
 
@@ -185,7 +185,7 @@
 					$id = $c['id'] ?? "check$i";
 					$res = fx_check($c, $done);
 					$done[$id] = $res;
-					$rows[$id] = array($res[0], $res[1], $c['title'] ?? $id, $c['fix'] ?? "");
+					$rows[$id] = array($res[0], $res[1], $c['title'] ?? $id, $c['fix'] ?? "", $c['cli'] ?? array());
 				};
 				$out[$name] = array($d, $layer, $file, $rows, "ok");
 			};
@@ -197,9 +197,9 @@
 					if ( !isset($out[$rn]) && !empty($r['present']) ) {
 						# no descriptor of its own, but the requirement says how to see that it is there
 						$res = fx_check($r['present'], array());
-						if ( $res[0] == "ok" ) { $o[3]["requires:$rn"] = array("ok", $res[1] . " (no descriptor of its own)", "Needs $rn", ""); continue; };
+						if ( $res[0] == "ok" ) { $o[3]["requires:$rn"] = array("ok", $res[1] . " (no descriptor of its own)", "Needs $rn", "", array()); continue; };
 					};
-					if ( !isset($out[$rn]) ) $o[3]["requires:$rn"] = array($opt ? "warn" : "bad", "needs $rn, which is not installed" . ( $why ? " ($why)" : "" ), "Needs $rn" . ( $opt ? " (optional)" : "" ), $r['fix'] ?? "Install $rn (see its entry in the list of components)");
+					if ( !isset($out[$rn]) ) $o[3]["requires:$rn"] = array($opt ? "warn" : "bad", "needs $rn, which is not installed" . ( $why ? " ($why)" : "" ), "Needs $rn" . ( $opt ? " (optional)" : "" ), $r['fix'] ?? "Install $rn (see its entry in the list of components)", $r['cli'] ?? array());
 				};
 				$worst = "ok"; foreach ( $o[3] as $r ) if ( fx_level_rank($r[0]) > fx_level_rank($worst) ) $worst = $r[0];
 				$o[4] = $worst;
@@ -208,7 +208,7 @@
 			# a component that needs one that is itself bad
 			foreach ( $out as $name => &$o ) foreach ( $o[0]['requires'] ?? array() as $r ) {
 				$rn = $r['component'];
-				if ( isset($out[$rn]) && $out[$rn][4] == "bad" && empty($r['optional']) ) { $o[3]["requires:$rn"] = array("bad", "needs $rn, which has problems of its own (see below)", "Needs $rn", ""); $o[4] = "bad"; };
+				if ( isset($out[$rn]) && $out[$rn][4] == "bad" && empty($r['optional']) ) { $o[3]["requires:$rn"] = array("bad", "needs $rn, which has problems of its own (see below)", "Needs $rn", "", array()); $o[4] = "bad"; };
 			};
 			unset($o);
 			return $out;

@@ -35,12 +35,6 @@
 				. ( $l != "ok" && $l != "skip" && $fix !== "" ? "<br><small><i>" . $h($fix) . "</i></small>" : "" ) . "</td></tr>";
 		};
 		$detail .= "</table>";
-		if ( !empty($d['install']) ) {
-			$inst = $d['install'];
-			$detail .= "<p><small><b>Install:</b> " . $h($inst['text'] ?? "") . "</small>";
-			foreach ( $inst['commands'] ?? array() as $c ) $detail .= "<br><code>" . $h($c) . "</code>";
-			$detail .= "</p>";
-		};
 	};
 
 	# The catalog: every known repository, what this server has of it, and whether the repository has moved on
@@ -59,9 +53,11 @@
 
 	$summary = array();
 	foreach ( array("bad" => "with problems", "warn" => "to check", "ok" => "fine") as $k => $t ) if ( $count[$k] ) $summary[] = $count[$k] . " $t";
+	$doctor = tt_find("Sources", "flexitools-doctor.php");
 	$maintext .= "<h1>flexitools components</h1>
 		<p>The flexi* tools and their TEITOK parts that are described in this installation, and whether each works as the web server's user.
-		Nothing here changes anything. " . ( $status ? "Components: " . implode(", ", $summary) . "." : "" ) . "</p>"
+		Nothing here changes anything. What a problem needs from the server's command line is not listed here: a person with access to the server gets the exact steps from
+		<code>sudo -u " . $h(function_exists("posix_getpwuid") ? ( posix_getpwuid(posix_geteuid())['name'] ?? "www-data" ) : "www-data") . " php " . $h($doctor ?: "…/Sources/flexitools-doctor.php") . "</code>. " . ( $status ? "Components: " . implode(", ", $summary) . "." : "" ) . "</p>"
 		. ( $status ? "<table><tr><th>Component</th><th>What it does</th><th>Version</th><th></th></tr>$rows</table>$detail"
 			: "<p>No component descriptors found: nothing was installed with a <code>flexitools.json</code> in <code>Resources/flexitools/</code> of a layer (project, shared, modules, common).
 			Re-run a component's installer, or copy its <code>flexitools.json</code> there.</p>" )
