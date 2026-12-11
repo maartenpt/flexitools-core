@@ -1,0 +1,50 @@
+# `flexitools.json`: how a component describes itself
+
+Every flexi* repo, and ttxmlcore, ships one file at its root, `flexitools.json`. It says what the component is, what it needs and how to see that it works.
+Its installer copies it to `Resources/flexitools/NAME.json` of the layer it installs in (project, shared, modules). The admin page `flexitools-admin`
+(`teitok_modules/flexitools-admin.php`, administrators only, read-only) reads the descriptors of all layers, runs their checks as the web server's user and shows
+the result. `flexitools-checks.php` is the engine; it has no output of its own.
+
+`install-flexitools.pl` also copies `flexitools_core/tools.json` (the directory of the family) to `Resources/flexitools/index.json`: that gives the list of tools
+that have no descriptor in this TEITOK (not installed here).
+
+## The file
+
+    {
+      "flexitools": 1,
+      "name": "flexasr",                       # the component's name (what others "require")
+      "title": "flexasr",
+      "does": "one line for the page",
+      "repo": "ufal/flexasr", "docs": "URL",
+      "manifest": "flexasr-teitok",            # the installer's manifest (Resources/NAME.json), for the version shown
+      "requires": [ {"component": "ttxmlcore", "why": "...", "optional": false, "fix": "..."} ],
+      "install": { "text": "...", "commands": ["..."] },
+      "checks": [ {"id": "...", "title": "...", "type": "...", ..., "level": "bad|warn", "after": "other check id", "fix": "what to do"} ]
+    }
+
+`level` is what a failing check counts as (default `bad`; `warn` for something that is fine for some uses). `after` skips the check unless that check passed
+(a check that loads a file needs the files to be there). `fix` is shown only when the check does not pass. A component with a `requires` entry whose component has no
+descriptor here, or has problems of its own, is itself `bad` (`warn` when `optional`).
+
+## Check types
+
+| type | parameters | passes when |
+|---|---|---|
+| `file_in_layer` | `kind` (Sources, Scripts, Pages, Resources…), `file` | the file is in a layer (says which, and which copies it hides) |
+| `files_present` | `kind`, `files` (list) or `glob` | all are there; `warn` when they come from different layers (may be different versions) |
+| `manifest_current` | `component` (the installer manifest) | the manifest exists and every file it lists is there and unchanged (shows version, commit, date) |
+| `command_runs` | `command` (or `setting` that names it), `args`, `timeout` | the command runs, as the web server's user |
+| `env_or_setting` | `setting`, `env` (list), `is` (`file`, `executable`, `dir`) | it is set and points at what it should |
+| `folder_exists` | `path` (or `setting`) | the folder exists in the project and can be read |
+| `folder_writable` | `path` (or `setting`) | the web server can write in it |
+| `php_call` | `kind`, `file`, `call` | the file loads and `call` (a function or `Class::method`) returns rows `[level, text]` |
+
+Paths are relative to the project the page is opened in. Everything is read-only. A custom check is `php_call` into the component's own code, kept for what the
+fixed types cannot say (ttxmlcore's `TTXMLCore::selfcheck()` says which indexer is used and what the fallback can read).
+
+## Adding a component
+
+Write its `flexitools.json`, add `install_descriptor("$repo/flexitools.json", 'NAME')` to its installer (see flexasr's `install-flexasr.pl`; a repo without a
+descriptor installs as before), and it appears on the page.
+
+Descriptors exist for flexitools-core (this repository), flexasr and ttxmlcore; the other tools add theirs as they are moved over.

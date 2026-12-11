@@ -2,7 +2,7 @@
 	// flexitools-checks: the checks of flexitools-admin. Each flexi* repo (and ttxmlcore) ships a descriptor, flexitools.json, with
 	// what it is, what it needs and how to see that it works; the installers copy it to Resources/flexitools/NAME.json of the layer
 	// they install in. This file reads the descriptors of all layers and runs their checks. Nothing here writes or changes anything.
-	// Format: dev/DESCRIPTOR.md of the flexitools repository.
+	// Format: wiki/Component-descriptor.md of the flexitools-core repository.
 	// (c) Maarten Janssen, 2026
 
 	if ( !function_exists("fx_layers") ) {

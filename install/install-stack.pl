@@ -84,9 +84,9 @@
 #   --flexencoder-repo URL (default https://github.com/ufal/flexencoder.git; flexencoder and
 #                         the pando adapter libflexicorp_pando)
 #   --flexencoder-ref REF
-#   --flexitools-repo URL (default https://github.com/ufal/flexitools-core.git)
+#   --flexitools-repo URL (default https://github.com/maartenpt/flexitools-core.git)
 #   --flexitools-ref REF
-#   --xmlindexer-repo URL (default https://github.com/ufal/xmlindexer.git)
+#   --xmlindexer-repo URL (default https://github.com/maartenpt/xmlindexer.git)
 #   --xmlindexer-ref REF
 #   --geomap-ref REF      a branch, tag or commit for the geomap checkout (it is not cloned: check it
 #                         out into the git folder to install it)
@@ -147,8 +147,9 @@ my %o = (
 	'pando-repo'     => 'https://github.com/ufal/pando.git',
 	'fqs-repo'       => 'https://github.com/ufal/fqs.git',
 	'flexencoder-repo' => 'https://github.com/ufal/flexencoder.git',
-	'xmlindexer-repo'  => 'https://github.com/ufal/xmlindexer.git',
-	'flexitools-repo'  => 'https://github.com/ufal/flexitools-core.git',
+	# flexitools-core and xmlindexer are still under maartenpt (they move to ufal: change these two defaults, and in install-teitok.pl and docker/Dockerfile.teitok)
+	'xmlindexer-repo'  => 'https://github.com/maartenpt/xmlindexer.git',
+	'flexitools-repo'  => 'https://github.com/maartenpt/flexitools-core.git',
 	only => '', skip => '',
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script

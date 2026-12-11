@@ -62,7 +62,7 @@ my %o = (
 	'pando-ref'      => '',
 	'xmlindexer-repo' => '',    # '' = install-stack.pl's default
 	'xmlindexer-ref'  => '',
-	'flexitools-repo' => 'https://github.com/ufal/flexitools-core.git',    # this installer's own repository
+	'flexitools-repo' => 'https://github.com/maartenpt/flexitools-core.git',    # this installer's own repository
 	'flexitools-ref'  => '',
 	'shared-name'    => 'shared',
 );

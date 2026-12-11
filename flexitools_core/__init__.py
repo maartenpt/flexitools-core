@@ -5,4 +5,4 @@ The base is pure Python, standard library only, so every tool can depend on it. 
 ``directory`` (which tools exist and which are installed). Each tool keeps its own task logic.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
