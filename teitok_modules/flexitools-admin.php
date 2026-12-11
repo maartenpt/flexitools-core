@@ -51,9 +51,9 @@
 	foreach ( $orows as $name => $r ) {
 		$e = $r['entry'];
 		$link = isset($status[$name]) ? "<a href='#fx-$name'>" . $h($name) . "</a>" : $h($name);
-		$how = $e['install'] == "user" ? "from this page" : "command line";
+		$how = !empty($e['manage']) ? "<a href='index.php?action=" . $h($e['manage']) . "'>in TEITOK's shared administration</a>" : ( $e['install'] == "user" ? "from this page" : "command line" );
 		$avail .= "<tr><td><b>$link</b><br><small>" . $h($e['repo']) . "</small></td><td>" . $h($e['does'] ?? "") . "</td><td>" . $h($r['version']) . ( $r['installed'] ? "<br><small>installed " . $h($r['installed']['date']) . "</small>" : "" )
-			. "</td><td>" . $h($r['follows']) . "</td><td>" . ( $r['level'] != "info" ? $badge($r['level']) . " " : "" ) . $h($r['status']) . "</td><td><small>" . $h($how) . "</small></td></tr>";
+			. "</td><td>" . $h($r['follows']) . "</td><td>" . ( $r['level'] != "info" ? $badge($r['level']) . " " : "" ) . $h($r['status']) . "</td><td><small>" . $how . "</small></td></tr>";
 	};
 	$gfinfo = $gitfolder === "" ? "No git folder was found on this server." : "Git folder: <code>" . $h($gitfolder) . "</code>, " . ( is_writable($gitfolder) ? "the web server can write there." : "the web server cannot write there (so updates from this page would not be possible)." );
 

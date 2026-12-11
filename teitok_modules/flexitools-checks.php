@@ -94,6 +94,7 @@
 		# Run one check of a descriptor: array(level ok|warn|bad|skip, what happened). LEVEL is what a failure counts as (default bad)
 		function fx_check ( $c, $done ) {
 			$fail = $c['level'] ?? "bad";
+			if ( ( $c['scope'] ?? "" ) == "project" ) return array("skip", "depends on the project: not checked here (this page runs in the shared project)");
 			if ( !empty($c['after']) && ( $done[$c['after']][0] ?? "bad" ) != "ok" ) return array("skip", "not run: it needs the check \"" . $c['after'] . "\" to pass");
 			switch ( $c['type'] ?? "" ) {
 
@@ -193,6 +194,11 @@
 				foreach ( $o[0]['requires'] ?? array() as $r ) {
 					$rn = $r['component']; $opt = !empty($r['optional']);
 					$why = $r['why'] ?? "";
+					if ( !isset($out[$rn]) && !empty($r['present']) ) {
+						# no descriptor of its own, but the requirement says how to see that it is there
+						$res = fx_check($r['present'], array());
+						if ( $res[0] == "ok" ) { $o[3]["requires:$rn"] = array("ok", $res[1] . " (no descriptor of its own)", "Needs $rn", ""); continue; };
+					};
 					if ( !isset($out[$rn]) ) $o[3]["requires:$rn"] = array($opt ? "warn" : "bad", "needs $rn, which is not installed" . ( $why ? " ($why)" : "" ), "Needs $rn" . ( $opt ? " (optional)" : "" ), $r['fix'] ?? "Install $rn (see its entry in the list of components)");
 				};
 				$worst = "ok"; foreach ( $o[3] as $r ) if ( fx_level_rank($r[0]) > fx_level_rank($worst) ) $worst = $r[0];

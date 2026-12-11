@@ -1,5 +1,5 @@
 {
- "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK).",
+ "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK). `host` (default github.com; only github.com and gitlab.com are ever used) and `remotes` (every address that counts as the same repository, as host/owner/name; default: the owners above) are for the entries that live elsewhere, like TEITOK; `root: ttroot` means the checkout is the TEITOK root, not a folder of the git folder; `manage` is the TEITOK action that manages it.",
  "tools": [
   {
    "name": "flexiconv",
@@ -59,6 +59,20 @@
   "maartenpt"
  ],
  "components": [
+  {
+   "name": "teitok",
+   "task": "teitok",
+   "does": "TEITOK itself, with the parts that ship in it (ttxmlcore, the shared admin). TEITOK's own shared administration updates it",
+   "repo": "maartenes/TEITOK",
+   "host": "gitlab.com",
+   "remotes": [
+    "gitlab.com/maartenes/TEITOK",
+    "github.com/ufal/TEITOK"
+   ],
+   "root": "ttroot",
+   "manage": "sharedadmin",
+   "install": "cli"
+  },
   {
    "name": "flexitools",
    "task": "base",

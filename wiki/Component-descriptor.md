@@ -23,8 +23,8 @@ that have no descriptor in this TEITOK (not installed here).
     }
 
 `level` is what a failing check counts as (default `bad`; `warn` for something that is fine for some uses). `after` skips the check unless that check passed
-(a check that loads a file needs the files to be there). `fix` is shown only when the check does not pass. A component with a `requires` entry whose component has no
-descriptor here, or has problems of its own, is itself `bad` (`warn` when `optional`).
+(a check that loads a file needs the files to be there). `scope: "project"` marks a check that depends on the project the page is opened in (the page runs in the shared project), so it is skipped there. `fix` is shown only when the check does not pass. A component with a `requires` entry whose component has no
+descriptor here, or has problems of its own, is itself `bad` (`warn` when `optional`). A requirement can carry `present`, a check of the types below that says how to see that the component is there without a descriptor of its own (ttxmlcore ships with TEITOK: `{"type": "file_in_layer", "kind": "Sources", "file": "ttxmlcore.php"}`); when it passes, the requirement counts as met.
 
 ## Check types
 

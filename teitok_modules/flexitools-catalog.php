@@ -9,6 +9,9 @@
 
 	if ( !function_exists("fx_catalog") ) {
 
+		# The only hosts a repository is ever taken from
+		function fx_hosts () { return array("github.com", "gitlab.com"); }
+
 		# The catalog: name => entry (tools and components), with the address and the folder name of its checkout
 		function fx_catalog () {
 			static $cat = null;
@@ -22,8 +25,15 @@
 				if ( !empty($d['owners']) && is_array($d['owners']) ) $owners = array_map("strtolower", $d['owners']);
 				foreach ( array_merge($d['tools'] ?? array(), $d['components'] ?? array()) as $e ) {
 					if ( empty($e['name']) || empty($e['repo']) || !preg_match('#^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$#', $e['repo'], $m) ) continue;
-					$e['owner'] = $m[1]; $e['reponame'] = $m[2]; $e['url'] = "https://github.com/{$m[1]}/{$m[2]}.git";
+					$host = strtolower($e['host'] ?? "github.com");
+					if ( !in_array($host, fx_hosts()) ) continue;
+					$e['host'] = $host; $e['owner'] = $m[1]; $e['reponame'] = $m[2]; $e['url'] = "https://$host/{$m[1]}/{$m[2]}.git";
 					$e['checkout'] = $m[2]; $e['owners'] = $owners;
+					# every address that is this repository (host/owner/name, lower case): what the entry lists, else the known owners on its host
+					$rem = array();
+					foreach ( $e['remotes'] ?? array() as $x ) $rem[] = strtolower($x);
+					if ( !$rem ) foreach ( $owners as $o ) $rem[] = strtolower("$host/$o/{$m[2]}");
+					$e['remotes'] = $rem;
 					$e['install'] = ( $e['install'] ?? "cli" ) == "user" ? "user" : "cli";
 					$cat[$e['name']] = $e;
 				};
@@ -32,17 +42,26 @@
 			return $cat;
 		}
 
-		# OWNER and NAME (lower case) of a GitHub address in any of its forms (https, ssh, with or without .git), or null for another host
-		function fx_remote_parts ( $url ) {
+		# HOST/OWNER/NAME (lower case) of a GitHub or GitLab address in any of its forms (https, ssh, with or without .git), or "" for another host
+		function fx_remote_key ( $url ) {
 			$url = trim((string)$url);
-			if ( preg_match('#^(?:https?://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/\s]+)/([^/\s]+?)(?:\.git)?/?$#i', $url, $m) ) return array(strtolower($m[1]), strtolower($m[2]));
-			return null;
+			if ( preg_match('#^(?:https?://(?:[^@/]+@)?|git@|ssh://git@)(github\.com|gitlab\.com)[/:]([^/\s:]+)/([^/\s]+?)(?:\.git)?/?$#i', $url, $m) ) return strtolower("{$m[1]}/{$m[2]}/{$m[3]}");
+			return "";
 		}
 
-		# Whether ORIGIN is the repository of the catalog entry: GitHub, the same name, and the same owner or another of the known owners (ufal and maartenpt are one repository)
+		# OWNER and NAME (lower case) of a GitHub address, or null for another host
+		function fx_remote_parts ( $url ) {
+			$k = fx_remote_key($url);
+			return $k !== "" && strpos($k, "github.com/") === 0 ? array_slice(explode("/", $k), 1) : null;
+		}
+
+		# Whether ORIGIN is the repository of the catalog entry: one of the addresses the entry lists (by default: GitHub, the same name, one of the known owners)
 		function fx_remote_matches ( $origin, $e ) {
-			$p = fx_remote_parts($origin);
-			return $p && $p[1] == strtolower($e['reponame']) && in_array($p[0], $e['owners']);
+			$k = fx_remote_key($origin);
+			if ( $k === "" ) return false;
+			if ( !empty($e['remotes']) ) return in_array($k, array_map("strtolower", $e['remotes']));
+			$p = explode("/", $k);
+			return $p[0] == "github.com" && $p[2] == strtolower($e['reponame']) && in_array($p[1], $e['owners']);
 		}
 
 		# The stack's git folder: what the installer recorded, else the usual place
@@ -79,7 +98,7 @@
 
 		# Parse what `git ls-remote --symref URL HEAD` said into array(time, branch, sha, error)
 		function fx_parse_head ( $code, $out, $err ) {
-			$r = array("time" => time(), "branch" => "", "sha" => "", "error" => "");
+			$r = array("time" => time(), "branch" => "", "sha" => "", "stable" => "", "error" => "");
 			if ( $code !== 0 ) {
 				if ( stripos($err, "could not read Username") !== false || stripos($err, "Authentication failed") !== false ) $r['error'] = "the repository is private (it needs a login): this page cannot look at it";
 				else $r['error'] = $err !== "" ? preg_replace('/\s+/', ' ', substr($err, 0, 160)) : "no answer";
@@ -88,6 +107,7 @@
 			foreach ( explode("\n", $out) as $line ) {
 				if ( preg_match('#^ref:\s+refs/heads/(\S+)\s+HEAD#', $line, $m) ) $r['branch'] = $m[1];
 				else if ( preg_match('/^([0-9a-f]{40})\s+HEAD$/', $line, $m) ) $r['sha'] = $m[1];
+				else if ( preg_match('#^([0-9a-f]{40})\s+refs/heads/stable$#', $line, $m) ) $r['stable'] = $m[1];
 			};
 			if ( $r['sha'] == "" ) $r['error'] = "the repository has no default branch";
 			return $r;
@@ -104,7 +124,7 @@
 				$k = $e['url'];
 				if ( !$refresh && isset($all[$k]) && time() - ( $all[$k]['time'] ?? 0 ) < 900 ) { $fx_heads[$k] = $all[$k]; continue; };
 				$env = array("PATH" => getenv("PATH") ?: "/usr/bin:/bin", "HOME" => sys_get_temp_dir(), "GIT_TERMINAL_PROMPT" => "0", "LC_ALL" => "C");
-				$p = @proc_open(array("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=15", "ls-remote", "--symref", $k, "HEAD"), array(1 => array("pipe", "w"), 2 => array("pipe", "w")), $pipes, null, $env);
+				$p = @proc_open(array("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=15", "ls-remote", "--symref", $k, "HEAD", "refs/heads/stable"), array(1 => array("pipe", "w"), 2 => array("pipe", "w")), $pipes, null, $env);
 				if ( !is_resource($p) ) { $fx_heads[$k] = fx_parse_head(-1, "", "git cannot be run"); continue; };
 				stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
 				$run[$k] = array($p, $pipes, "", "");
@@ -143,8 +163,8 @@
 
 		# What this server has checked out of ENTRY: array(dir, branch ("" = detached), sha, describe, origin, dirty, error), or null when there is no checkout
 		function fx_checkout ( $e, $gitfolder ) {
-			if ( $gitfolder === "" ) return null;
-			$dir = "$gitfolder/" . $e['checkout'];
+			if ( $gitfolder === "" && ( $e['root'] ?? "" ) != "ttroot" ) return null;
+			$dir = ( $e['root'] ?? "" ) == "ttroot" && !empty($GLOBALS['ttroot']) ? rtrim($GLOBALS['ttroot'], "/") : "$gitfolder/" . $e['checkout'];
 			if ( !is_dir("$dir/.git") && !is_file("$dir/.git") ) return null;
 			$c = array("dir" => $dir, "branch" => "", "sha" => "", "describe" => "", "origin" => "", "dirty" => false, "error" => "");
 			list($code, $sha, $err) = fx_git(array("rev-parse", "HEAD"), $dir);
@@ -179,7 +199,20 @@
 			if ( $row['version'] === "" ) $row['version'] = $co['describe'];
 			if ( !fx_remote_matches($co['origin'], $e) ) { $row['status'] = "the checkout's origin (" . $co['origin'] . ") is not the known repository: left alone"; $row['level'] = "bad"; return $row; };
 			$rem = fx_remote_head($e, $refresh);
-			if ( $co['branch'] === "" ) { $row['follows'] = "pinned (" . $co['describe'] . ")"; $row['status'] = "pinned to a version: changing it needs the command line"; $row['level'] = "info"; return $row; };
+			if ( $co['branch'] === "" ) {
+				# detached: on a version (the installer's stable channel does that); the release is the repository's `stable` branch where there is one, else its default branch
+				$row['follows'] = "a version (" . $co['describe'] . ")";
+				if ( $rem['error'] !== "" ) { $row['status'] = "cannot reach the repository: " . $rem['error']; $row['level'] = "warn"; return $row; };
+				$rel = ( $rem['stable'] ?? "" ) !== "" ? $rem['stable'] : $rem['sha']; $relname = ( $rem['stable'] ?? "" ) !== "" ? "stable" : $rem['branch'];
+				if ( $rel === $co['sha'] ) { $row['status'] = "at the current release ($relname)"; $row['level'] = "ok"; }
+				else {
+					list($code) = fx_git(array("merge-base", "--is-ancestor", $rel, "HEAD"), $co['dir']);
+					if ( $code === 0 ) { $row['status'] = "ahead of the repository's $relname"; $row['level'] = "ok"; }
+					else { $row['status'] = "a newer version is available ($relname " . substr($rel, 0, 7) . "); changing a version needs the command line"; $row['level'] = "warn"; };
+				};
+				if ( $co['dirty'] ) { $row['status'] .= "; the checkout has local changes"; $row['level'] = "warn"; };
+				return $row;
+			};
 			$row['follows'] = $co['branch'] . ( $rem['branch'] !== "" && $rem['branch'] !== $co['branch'] ? " (the default is " . $rem['branch'] . ")" : "" );
 			if ( $rem['error'] !== "" ) { $row['status'] = "cannot reach the repository: " . $rem['error']; $row['level'] = "warn"; return $row; };
 			$remsha = $co['branch'] === $rem['branch'] ? $rem['sha'] : fx_remote_branch($e, $co['branch']);
