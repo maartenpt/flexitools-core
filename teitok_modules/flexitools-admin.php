@@ -12,12 +12,48 @@
 	if ( $checkshared != $foldername ) fatal("This can only be run from the shared project folder");
 	require_once(tt_find("Sources", "flexitools-checks.php") ?: __DIR__ . "/flexitools-checks.php");
 	require_once(tt_find("Sources", "flexitools-catalog.php") ?: __DIR__ . "/flexitools-catalog.php");
+	require_once(tt_find("Sources", "flexitools-update.php") ?: __DIR__ . "/flexitools-update.php");
 
 	$h = function ( $s ) { return htmlspecialchars((string)$s, ENT_QUOTES, "UTF-8"); };
 	$status = fx_status();
 	$dir = fx_directory();
 	$mark = array("ok" => array("OK", "#1a7f37"), "warn" => array("check", "#b36b00"), "bad" => array("problem", "#c62828"), "skip" => array("skipped", "#777"));
 	$badge = function ( $l ) use ( $mark ) { return "<span style='display: inline-block; min-width: 56px; text-align: center; color: #fff; border-radius: 3px; padding: 0 6px; background: " . $mark[$l][1] . ";'>" . $mark[$l][0] . "</span>"; };
+
+	# Updating one component: the plan first, then (a POST with this session's token) the update itself
+	if ( ( $_GET['act'] ?? "" ) == "update" ) {
+		$cat = fx_catalog(); $uname = (string)( $_GET['name'] ?? "" );
+		if ( !isset($cat[$uname]) ) fatal("Unknown component");
+		$ue = $cat[$uname]; $ugf = fx_git_folder();
+		$urow = fx_overview_row($ue, $ugf, true);
+		$uel = fx_update_eligible($ue, $urow); list($uok, $uwhy) = $uel; $ubranch = $uel[2] ?? "";
+		$uback = "<p><a href='index.php?action=flexitools-admin'>back to the components</a></p>";
+		if ( !$uok ) { $maintext .= "<h1>Update " . $h($uname) . "</h1><p>This page cannot update it: " . $h($uwhy) . ".</p>$uback"; return; };
+		$uco = $urow['checkout'];
+		if ( $_SERVER['REQUEST_METHOD'] == "POST" ) {
+			if ( !fx_csrf_ok($_POST['token'] ?? "" ) ) fatal("The form was not accepted (it does not belong to this session). Open the update page again.");
+			list($utflag, $utdir) = fx_update_target($ue);
+			if ( !is_dir("log") ) @mkdir("log");
+			$ulog = is_dir("log") && is_writable("log") ? "log/flexitools-update-" . date("Ymd") . ".log" : "";
+			list($ures, $usteps, $ubefore, $uafter) = fx_update_apply($uco['dir'], $ubranch, $uco['dir'] . "/" . $ue['installer'], $utflag, $utdir, $ulog);
+			$maintext .= "<h1>Update " . $h($uname) . ": " . ( $ures ? "done" : "failed" ) . "</h1><p>" . ( $ubefore !== $uafter ? "From <code>" . $h(substr($ubefore, 0, 7)) . "</code> to <code>" . $h(substr($uafter, 0, 7)) . "</code>." : "The checkout was already current; the installer was run again." ) . "</p>";
+			foreach ( $usteps as $st ) $maintext .= "<h2>" . $h($st[0]) . " " . $badge($st[1] === 0 ? "ok" : "bad") . "</h2><pre>" . $h($st[2]) . "</pre>";
+			$maintext .= ( $ulog !== "" ? "<p><small>Logged in <code>" . $h($ulog) . "</code> of the shared project.</small></p>" : "" ) . ( $ures ? "" : "<p>The update stopped at the step that failed. What was already done stays: the checkout and the installed files are not rolled back.</p>" ) . $uback;
+			return;
+		};
+		list($pok, $perr, $pcommits, $pfiles, $pff, $premote) = fx_update_plan($uco['dir'], $ubranch);
+		$maintext .= "<h1>Update " . $h($uname) . "</h1><p>The checkout <code>" . $h($uco['dir']) . "</code> " . ( $uco['branch'] !== "" ? "follows" : "is on a version of" ) . " <b>" . $h($ubranch) . "</b> of " . $h($ue['repo']) . ", at <code>" . $h(substr($uco['sha'], 0, 7)) . "</code>.</p>";
+		if ( !$pok ) $maintext .= "<p>" . $h($perr) . ".</p>$uback";
+		else if ( !$pff ) $maintext .= "<p>The repository's " . $h($ubranch) . " is not a straight continuation of this checkout (the checkout has commits of its own, or the history changed), so the page does not update it. That needs the command line.</p>$uback";
+		else {
+			$maintext .= $pcommits ? "<h2>" . count($pcommits) . " new commit" . ( count($pcommits) > 1 ? "s" : "" ) . "</h2><pre>" . $h(implode("\n", $pcommits)) . "</pre>" : "<p>No new commits: the checkout is current" . ( $urow['needs'] == "install" ? ", but the installed files are from another commit (" . $h($urow['installed']['commit']) . "), so the installer will be run again" : "" ) . ".</p>";
+			if ( $pfiles ) $maintext .= "<h2>Files that change</h2><pre>" . $h(implode("\n", array_slice($pfiles, 0, 80))) . ( count($pfiles) > 80 ? "\n…" : "" ) . "</pre>";
+			$maintext .= "<form method='post' action='index.php?action=flexitools-admin&act=update&name=" . $h($uname) . "'><input type='hidden' name='token' value='" . $h(fx_csrf_token()) . "'>
+				<p>It will pull these commits and run the component's installer, as the web server's user. Files you changed in the installed copy are kept as <code>.local-DATE</code> copies.</p>
+				<button type='submit'>Update now</button> &nbsp; <a href='index.php?action=flexitools-admin'>cancel</a></form>";
+		};
+		return;
+	};
 
 	$count = array("ok" => 0, "warn" => 0, "bad" => 0);
 	$rows = ""; $detail = "";
@@ -45,7 +81,9 @@
 	foreach ( $orows as $name => $r ) {
 		$e = $r['entry'];
 		$link = isset($status[$name]) ? "<a href='#fx-$name'>" . $h($name) . "</a>" : $h($name);
-		$how = !empty($e['manage']) ? "<a href='index.php?action=" . $h($e['manage']) . "'>in TEITOK's shared administration</a>" : ( $e['install'] == "user" ? "from this page" : "command line" );
+		list($canup) = ( $r['needs'] ?? "" ) !== "" ? fx_update_eligible($e, $r) : array(false);
+		$how = $canup ? "<a href='index.php?action=flexitools-admin&act=update&name=" . $h($name) . "'><b>update…</b></a>" : "";
+		if ( $how === "" ) $how = !empty($e['manage']) ? "<a href='index.php?action=" . $h($e['manage']) . "'>in TEITOK's shared administration</a>" : ( $e['install'] == "user" ? "from this page" : "command line" );
 		$avail .= "<tr><td><b>$link</b><br><small>" . $h($e['repo']) . "</small></td><td>" . $h($e['does'] ?? "") . "</td><td>" . $h($r['version']) . ( $r['installed'] ? "<br><small>installed " . $h($r['installed']['date']) . "</small>" : "" )
 			. "</td><td>" . $h($r['follows']) . "</td><td>" . ( $r['level'] != "info" ? $badge($r['level']) . " " : "" ) . $h($r['status']) . "</td><td><small>" . $how . "</small></td></tr>";
 	};

@@ -35,6 +35,8 @@
 					if ( !$rem ) foreach ( $owners as $o ) $rem[] = strtolower("$host/$o/{$m[2]}");
 					$e['remotes'] = $rem;
 					$e['install'] = ( $e['install'] ?? "cli" ) == "user" ? "user" : "cli";
+					$e['update'] = ( $e['update'] ?? "cli" ) == "user" ? "user" : "cli";
+					if ( !empty($e['installer']) && !preg_match('#^[A-Za-z0-9_./-]+\.pl$#', $e['installer']) ) unset($e['installer']);
 					$cat[$e['name']] = $e;
 				};
 				break;
@@ -190,7 +192,7 @@
 		function fx_overview_row ( $e, $gitfolder, $refresh = false ) {
 			$inst = fx_installed($e);
 			$co = fx_checkout($e, $gitfolder);
-			$row = array("entry" => $e, "installed" => $inst, "checkout" => $co, "status" => "", "level" => "info", "follows" => "", "version" => $inst['version'] ?? "");
+			$row = array("entry" => $e, "installed" => $inst, "checkout" => $co, "status" => "", "level" => "info", "follows" => "", "version" => $inst['version'] ?? "", "needs" => "", "release" => "");
 			if ( !$co ) {
 				$row['status'] = $inst ? "installed, no checkout here" : "not installed";
 				return $row;
@@ -199,6 +201,7 @@
 			if ( $row['version'] === "" ) $row['version'] = $co['describe'];
 			if ( !fx_remote_matches($co['origin'], $e) ) { $row['status'] = "the checkout's origin (" . $co['origin'] . ") is not the known repository: left alone"; $row['level'] = "bad"; return $row; };
 			$rem = fx_remote_head($e, $refresh);
+			if ( $rem['error'] === "" ) $row['release'] = ( $rem['stable'] ?? "" ) !== "" ? "stable" : $rem['branch'];
 			if ( $co['branch'] === "" ) {
 				# detached: on a version (the installer's stable channel does that); the release is the repository's `stable` branch where there is one, else its default branch
 				$row['follows'] = "a version (" . $co['describe'] . ")";
@@ -208,7 +211,7 @@
 				else {
 					list($code) = fx_git(array("merge-base", "--is-ancestor", $rel, "HEAD"), $co['dir']);
 					if ( $code === 0 ) { $row['status'] = "ahead of the repository's $relname"; $row['level'] = "ok"; }
-					else { $row['status'] = "a newer version is available ($relname " . substr($rel, 0, 7) . "); changing a version needs the command line"; $row['level'] = "warn"; };
+					else { $row['status'] = "a newer version is available ($relname " . substr($rel, 0, 7) . ")"; $row['level'] = "warn"; $row['needs'] = "pull"; };
 				};
 				if ( $co['dirty'] ) { $row['status'] .= "; the checkout has local changes"; $row['level'] = "warn"; };
 				return $row;
@@ -224,7 +227,8 @@
 				else { $row['status'] = "newer commits available (" . substr($remsha, 0, 7) . ")"; $row['level'] = "warn"; };
 			};
 			if ( $co['dirty'] ) { $row['status'] .= "; the checkout has local changes"; $row['level'] = "warn"; };
-			if ( $inst && $inst['commit'] !== "" && strpos($co['sha'], $inst['commit']) !== 0 ) { $row['status'] .= "; installed from " . $inst['commit'] . ", the checkout is at " . substr($co['sha'], 0, 7); if ( $row['level'] == "info" ) $row['level'] = "warn"; };
+			if ( strpos($row['status'], "newer commits") !== false ) $row['needs'] = "pull";
+			if ( $inst && $inst['commit'] !== "" && strpos($co['sha'], $inst['commit']) !== 0 ) { if ( $row['needs'] === "" ) $row['needs'] = "install"; $row['status'] .= "; installed from " . $inst['commit'] . ", the checkout is at " . substr($co['sha'], 0, 7); if ( $row['level'] == "info" ) $row['level'] = "warn"; };
 			if ( $row['level'] == "info" ) $row['level'] = "ok";
 			return $row;
 		}
