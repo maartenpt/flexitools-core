@@ -1,12 +1,17 @@
 <?php
-	// flexitools-admin: which flexi* components are there, which are installed in this TEITOK, and whether each works. For administrators.
+	// flexitools-admin: which flexi* components are there, which are installed in this TEITOK, and whether each works. For the global (shared project) administrators.
 	// It only reads: the descriptors (Resources/flexitools/*.json of the layers, shipped by each repo and copied by its installer) say what a
 	// component needs and how to check it; flexitools-checks.php runs the checks as the web server's user, which is who has to make it work.
 	// (c) Maarten Janssen, 2026
 
+	// Only for the global administrators, and only from the shared project: the same rule as TEITOK's sharedadmin.php
 	check_login();
-	if ( $user['permissions'] != "admin" ) fatal("Only for admin users");
+	if ( $user['permissions'] != "admin" ) fatal("Only for superusers");
+	if ( $user['projects'] != "all" ) fatal("Only for global admin users");
+	$checkshared = preg_replace("/.*\/([^\/]+)\/?/", "\\1", getenv('TT_SHARED'));
+	if ( $checkshared != $foldername ) fatal("This can only be run from the shared project folder");
 	require_once(tt_find("Sources", "flexitools-checks.php") ?: __DIR__ . "/flexitools-checks.php");
+	require_once(tt_find("Sources", "flexitools-catalog.php") ?: __DIR__ . "/flexitools-catalog.php");
 
 	$h = function ( $s ) { return htmlspecialchars((string)$s, ENT_QUOTES, "UTF-8"); };
 	$status = fx_status();
@@ -38,12 +43,19 @@
 		};
 	};
 
-	# The tools of the family (the directory) that have no descriptor here
+	# The catalog: every known repository, what this server has of it, and whether the repository has moved on
+	$refresh = !empty($_GET['refresh']);
+	list($gitfolder, $orows) = fx_overview($refresh);
+	$levelmark = array("ok" => "OK", "warn" => "check", "bad" => "problem", "info" => "");
 	$avail = "";
-	foreach ( $dir as $name => $t ) {
-		if ( isset($status[$name]) ) continue;
-		$avail .= "<tr><td><b>" . $h($name) . "</b></td><td>" . $h($t['does'] ?? "") . "</td><td>" . $h($t['repo'] ?? "") . "</td><td>no descriptor in this TEITOK: not installed here, or installed without one</td></tr>";
+	foreach ( $orows as $name => $r ) {
+		$e = $r['entry'];
+		$link = isset($status[$name]) ? "<a href='#fx-$name'>" . $h($name) . "</a>" : $h($name);
+		$how = $e['install'] == "user" ? "from this page" : "command line";
+		$avail .= "<tr><td><b>$link</b><br><small>" . $h($e['repo']) . "</small></td><td>" . $h($e['does'] ?? "") . "</td><td>" . $h($r['version']) . ( $r['installed'] ? "<br><small>installed " . $h($r['installed']['date']) . "</small>" : "" )
+			. "</td><td>" . $h($r['follows']) . "</td><td>" . ( $r['level'] != "info" ? $badge($r['level']) . " " : "" ) . $h($r['status']) . "</td><td><small>" . $h($how) . "</small></td></tr>";
 	};
+	$gfinfo = $gitfolder === "" ? "No git folder was found on this server." : "Git folder: <code>" . $h($gitfolder) . "</code>, " . ( is_writable($gitfolder) ? "the web server can write there." : "the web server cannot write there (so updates from this page would not be possible)." );
 
 	$summary = array();
 	foreach ( array("bad" => "with problems", "warn" => "to check", "ok" => "fine") as $k => $t ) if ( $count[$k] ) $summary[] = $count[$k] . " $t";
@@ -53,5 +65,7 @@
 		. ( $status ? "<table><tr><th>Component</th><th>What it does</th><th>Version</th><th></th></tr>$rows</table>$detail"
 			: "<p>No component descriptors found: nothing was installed with a <code>flexitools.json</code> in <code>Resources/flexitools/</code> of a layer (project, shared, modules, common).
 			Re-run a component's installer, or copy its <code>flexitools.json</code> there.</p>" )
-		. ( $avail ? "<h2>Other tools of the family</h2><table><tr><th>Tool</th><th>What it does</th><th>Repository</th><th></th></tr>$avail</table>" : "" );
+		. "<h2>Known repositories</h2><p>The flexi* repositories this page knows, from the catalog that comes with flexitools-core, and what this server has of each. $gfinfo
+		<a href='index.php?action=flexitools-admin&refresh=1'>check the repositories again</a> (the answers are kept for a quarter of an hour).</p>
+		<table><tr><th>Component</th><th>What it does</th><th>Version</th><th>Follows</th><th>Status</th><th>Install</th></tr>$avail</table>";
 ?>

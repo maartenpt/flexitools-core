@@ -1,11 +1,108 @@
 {
- "comment": "The tools of the flexi* family: what each is for. Installed tools register themselves (entry point group flexitools.tools) and are matched to these by name.",
+ "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK).",
  "tools": [
-  {"name": "flexiconv", "task": "convert", "does": "converts files between formats (TEI/TEITOK, CoNLL-U, ALTO, hOCR, PAGE, PDF ...)", "command": "flexiconv", "repo": "ufal/flexiconv"},
-  {"name": "flexipipe", "task": "nlp", "does": "tags, lemmatizes, parses and normalizes text with many backends (UDPipe, spaCy, Stanza, flexitag ...)", "command": "flexipipe", "repo": "ufal/flexipipe"},
-  {"name": "flexalign", "task": "align", "does": "aligns versions of a text (units, tokens), makes collations", "command": "flexalign", "repo": "ufal/flexalign"},
-  {"name": "flexasr", "task": "asr", "does": "transcribes audio to TEITOK XML with word timings", "command": "flexasr", "repo": "ufal/flexasr"},
-  {"name": "flexocr", "task": "ocr/htr", "does": "page images to TEITOK XML with word boxes; boxes for an existing transcription; witnesses from page images", "command": "flexocr", "repo": "ufal/flexocr"},
-  {"name": "xmltokenizer", "task": "tokenize", "does": "tokenizes XML while keeping its bytes", "command": "xmltokenizer", "repo": "ufal/xmltokenizer"}
+  {
+   "name": "flexiconv",
+   "task": "convert",
+   "does": "converts files between formats (TEI/TEITOK, CoNLL-U, ALTO, hOCR, PAGE, PDF ...)",
+   "command": "flexiconv",
+   "repo": "ufal/flexiconv",
+   "install": "cli"
+  },
+  {
+   "name": "flexipipe",
+   "task": "nlp",
+   "does": "tags, lemmatizes, parses and normalizes text with many backends (UDPipe, spaCy, Stanza, flexitag ...)",
+   "command": "flexipipe",
+   "repo": "ufal/flexipipe",
+   "manifest": "flexipipe-teitok-modules",
+   "install": "cli"
+  },
+  {
+   "name": "flexalign",
+   "task": "align",
+   "does": "aligns versions of a text (units, tokens), makes collations",
+   "command": "flexalign",
+   "repo": "ufal/flexalign",
+   "manifest": "flexalign-teitok-modules",
+   "install": "cli"
+  },
+  {
+   "name": "flexasr",
+   "task": "asr",
+   "does": "transcribes audio to TEITOK XML with word timings",
+   "command": "flexasr",
+   "repo": "ufal/flexasr",
+   "manifest": "flexasr-teitok",
+   "install": "cli"
+  },
+  {
+   "name": "flexocr",
+   "task": "ocr/htr",
+   "does": "page images to TEITOK XML with word boxes; boxes for an existing transcription; witnesses from page images",
+   "command": "flexocr",
+   "repo": "maartenpt/flexocr",
+   "manifest": "flexocr-teitok",
+   "install": "cli"
+  },
+  {
+   "name": "xmltokenizer",
+   "task": "tokenize",
+   "does": "tokenizes XML while keeping its bytes",
+   "command": "xmltokenizer",
+   "repo": "ufal/xmltokenizer",
+   "install": "cli"
+  }
+ ],
+ "owners": [
+  "ufal",
+  "maartenpt"
+ ],
+ "components": [
+  {
+   "name": "flexitools",
+   "task": "base",
+   "does": "the directory of the flexi* tools, their launcher, the PHP they share in TEITOK and the installers of the stack",
+   "repo": "maartenpt/flexitools-core",
+   "manifest": "flexitools-teitok",
+   "install": "cli"
+  },
+  {
+   "name": "flexicorp",
+   "task": "search",
+   "does": "multi-engine corpus search for TEITOK (Pando, CWB, Manatee, PML-TQ)",
+   "repo": "ufal/flexicorp",
+   "manifest": "flexicorp-teitok-ui",
+   "install": "cli"
+  },
+  {
+   "name": "pando",
+   "task": "search",
+   "does": "the Pando corpus engine: index and queries, including dependency queries",
+   "repo": "ufal/pando",
+   "install": "cli"
+  },
+  {
+   "name": "fqs",
+   "task": "search",
+   "does": "FQS: the query and reindex service in front of the engines",
+   "repo": "ufal/fqs",
+   "install": "cli"
+  },
+  {
+   "name": "flexencoder",
+   "task": "index",
+   "does": "TEITOK XML to CWB, Pando and xidx indexes",
+   "repo": "ufal/flexencoder",
+   "install": "cli"
+  },
+  {
+   "name": "xmlindexer",
+   "task": "xml",
+   "does": "byte-range index of XML files: fast access to very large files, and the XML search pages",
+   "repo": "maartenpt/xmlindexer",
+   "manifest": "xmlindexer-teitok-modules",
+   "install": "cli"
+  }
  ]
 }

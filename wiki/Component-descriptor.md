@@ -2,7 +2,7 @@
 
 Every flexi* repo, and ttxmlcore, ships one file at its root, `flexitools.json`. It says what the component is, what it needs and how to see that it works.
 Its installer copies it to `Resources/flexitools/NAME.json` of the layer it installs in (project, shared, modules). The admin page `flexitools-admin`
-(`teitok_modules/flexitools-admin.php`, administrators only, read-only) reads the descriptors of all layers, runs their checks as the web server's user and shows
+(`teitok_modules/flexitools-admin.php`, global administrators of the shared project only, read-only) reads the descriptors of all layers, runs their checks as the web server's user and shows
 the result. `flexitools-checks.php` is the engine; it has no output of its own.
 
 `install-flexitools.pl` also copies `flexitools_core/tools.json` (the directory of the family) to `Resources/flexitools/index.json`: that gives the list of tools
@@ -41,6 +41,16 @@ descriptor here, or has problems of its own, is itself `bad` (`warn` when `optio
 
 Paths are relative to the project the page is opened in. Everything is read-only. A custom check is `php_call` into the component's own code, kept for what the
 fixed types cannot say (ttxmlcore's `TTXMLCore::selfcheck()` says which indexer is used and what the fallback can read).
+
+## The catalog and the overview
+
+`flexitools_core/tools.json` is the catalog of known repositories (installed as `Resources/flexitools/index.json`): `tools` (the Python tools) and `components` (the rest). Each entry has
+`repo` (`owner/name` on GitHub), `install` (`user`: the admin page may install it, `cli`: command line only; every entry is `cli` for now) and `manifest` (the installer's manifest, which
+says what version is installed). The address is always built from `repo` as `https://github.com/OWNER/NAME.git`; the owners in `owners` (`ufal`, `maartenpt`) count as the same repository.
+
+The admin page's "Known repositories" table reads the catalog and shows for each entry what this server has: the installed version, the branch the checkout in the stack's git folder follows
+(the repository's default branch, or the branch the checkout was put on), and whether the repository has moved on. It asks the repositories with `git ls-remote` (all at once, answers kept for
+a quarter of an hour in `tmp/flexitools-remote.json`), changes nothing, and does not look at a checkout whose `origin` is not the known repository. A private repository is reported as such.
 
 ## Adding a component
 

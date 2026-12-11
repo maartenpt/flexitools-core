@@ -29,7 +29,7 @@ More is planned in the order of dev/FLEXITOOLS-CORE.md (model and backend plumbi
 The shared PHP of the tools' TEITOK pages (`teitok_modules/`: the job runner, the guard, XML helpers) is installed by `teitok_modules/install-flexitools.pl`
 into the TEITOK modules layer (`TT_MODULES`) or the shared project. Each component (this one, flexasr, ttxmlcore, ...) describes what it needs and how to check
 it in a `flexitools.json` (format: [wiki/Component-descriptor.md](wiki/Component-descriptor.md)); its installer copies that to `Resources/flexitools/`, and the
-admin-only page `index.php?action=flexitools-admin` shows every component, its status and what to do about a problem, as the web server's user.
+page `index.php?action=flexitools-admin` (global administrators, from the shared project only) shows every component, its status and what to do about a problem, as the web server's user.
 
 `install/` holds the scripts that install and check the whole TEITOK stack (TEITOK, flexicorp, pando, FQS, flexencoder, xmlindexer and the pages of the tools):
 `install-teitok.pl` (a new machine, or an upgrade), `install-stack.pl` (the stack only, re-runnable; `--channel stable|edge`), `check-stack.pl`,

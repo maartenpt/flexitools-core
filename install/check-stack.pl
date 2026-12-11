@@ -101,6 +101,18 @@ else {
 	@shadow ? wrn( "copies closer to the project win over the installed pages: @shadow", 'remove them unless that project needs its own version' ) : ok('no project or shared copies hide the installed pages');
 }
 
+# ── flexitools-core pages (the shared PHP of the tools' pages, and the admin page) ─────────────
+head( 'flexitools-core pages (' . ( $modules ne '' ? 'modules layer' : 'shared project' ) . ')' );
+{
+	my @gone = grep { !-f "$pages_in/$_" } qw(Sources/flexitools-jobs.php Sources/flexitools-guard.php Sources/flexitools-admin.php Sources/flexitools-checks.php);
+	if (@gone) { wrn( 'not installed in ' . $pages_in . ': ' . join( ', ', @gone ), 'install-stack.pl --only flexitools' ); }
+	else {
+		my $fm = read_file("$pages_in/Resources/flexitools-teitok.json");
+		my ($fv) = $fm =~ /"version"\s*:\s*"([^"]*)"/; my ($fc) = $fm =~ /"commit"\s*:\s*"([^"]*)"/;
+		ok( 'flexitools pages' . ( $fv ne '' ? " $fv" . ( $fc ne '' ? " ($fc)" : '' ) : '' ) . ': the admin page is index.php?action=flexitools-admin (administrators)' );
+	}
+}
+
 # ── FQS ────────────────────────────────────────────────────────────────────
 head('FQS');
 if ( !$envf ) { bad( 'no FQS environment file (/etc/fqs/fqs.env)', 'install-stack.pl --only fqs' ); }
@@ -151,7 +163,7 @@ X
 	my ($ec) = $enc =~ /EXIT=(\d+)/;
 	if ( !defined $ec || $ec != 0 || !-f "$t/pando/corpus.info" ) {
 		my @l = grep { !/^Wrote|^Removed/ } split /\n/, $enc;
-		bad( 'encoding the sample failed: ' . join( ' | ', @l[ -3 .. -1 ] ), 'see the lines above; flexencoder and pando-index must be the installed versions' );
+		bad( 'encoding the sample failed: ' . join( ' | ', @l > 3 ? @l[ -3 .. -1 ] : @l ), 'see the lines above; flexencoder and pando-index must be the installed versions' );
 	} else {
 		ok('flexencoder + pando-index built an index (staged into a temporary folder)');
 		my $res = cap( as_u( $webu, "PATH=$fqs_path pando " . q_("$t/pando") . " " . q_('[upos="VERB"] > [deprel="nsubj"]') . " --json --total --limit 1" ) );
