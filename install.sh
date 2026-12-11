@@ -5,7 +5,9 @@
 # then writes the plain `flexitools` command to a directory on the PATH (offering to add one if there is none).
 set -e
 VENV="${FLEXITOOLS_VENV:-$HOME/.flexitools/venv}"
-PKG="${1:-flexitools-core}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# From a checkout (pyproject.toml beside this script) install that checkout; the package name alone looks for it on PyPI.
+if [ -n "$1" ]; then PKG="$1"; elif [ -f "$HERE/pyproject.toml" ] && grep -q 'name = "flexitools-core"' "$HERE/pyproject.toml"; then PKG="$HERE"; else PKG="flexitools-core"; fi
 PY="${PYTHON:-python3}"
 [ -x "$VENV/bin/python" ] || "$PY" -m venv "$VENV"
 "$VENV/bin/python" -m pip install --quiet --upgrade "$PKG"

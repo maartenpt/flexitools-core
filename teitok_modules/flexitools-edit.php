@@ -11,9 +11,14 @@
 	//
 	// Nothing is saved without a backup (backups/NAME-YYYYMMDD.xml, once a day) and a save is refused when the file is not the one the editor loaded.
 
+	# TEITOK's folders for this request: an annotator, or a chosen workspace, has other ones than xmlfiles/ and backups/
+	function ft_xmlfolder () { global $xmlfolder; return empty($xmlfolder) ? "xmlfiles" : $xmlfolder; };
+	function ft_backupfolder () { global $backupfolder; return empty($backupfolder) ? "backups" : $backupfolder; };
+
 	# xmlfiles/NAME.xml for a cid (NAME, NAME.xml or xmlfiles/NAME.xml); null when it is not a file there
-	function ft_path ( $cid, $dir = "xmlfiles" ) {
-		$cid = preg_replace('#^' . preg_quote($dir, '#') . '/#', "", trim($cid . ""));
+	function ft_path ( $cid, $dir = null ) {
+		$dir = $dir ?? ft_xmlfolder();
+		$cid = preg_replace('#^(' . preg_quote($dir, '#') . '|xmlfiles)/#', "", trim($cid . ""));
 		if ( $cid === "" || strpos($cid, "..") !== false || $cid[0] === "/" || strpos($cid, "\0") !== false ) return null;
 		if ( substr($cid, -4) !== ".xml" ) $cid .= ".xml";
 		return is_file("$dir/$cid") ? "$dir/$cid" : null;
@@ -62,7 +67,8 @@
 	};
 
 	# Backup (backups/NAME-YYYYMMDD.xml, when there is none for today yet), then the file itself, in place. Returns "" or what went wrong.
-	function ft_write_doc ( $path, $old, $new, $backups = "backups" ) {
+	function ft_write_doc ( $path, $old, $new, $backups = null ) {
+		$backups = $backups ?? ft_backupfolder();
 		# nothing is saved without a backup; the message says what to fix (on the server: the folder and its rights)
 		if ( !is_dir($backups) && !@mkdir($backups, 0775) )
 			return "nothing was saved: there is no folder $backups/ in the corpus for the backup, and the web server may not make one (an administrator can create it, writable by the web server)";
