@@ -14,6 +14,7 @@ Nothing here takes a repository address from the command line: the address is bu
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pwd
@@ -267,7 +268,7 @@ def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict
 def self_steps(d: Path, root: bool) -> list[Step]:
     """The command is an installed copy of its checkout (install.sh pip-installs it): a pull alone would leave it as it was, so it is reinstalled into its own environment."""
     who = owner_of(Path(sys.prefix)) if root else ""
-    return [Step("this command's own copy, from the checkout", [sys.executable, "-m", "pip", "install", "-q", "--upgrade", str(d)], user=who if who != "root" else "")]
+    return [Step("this command's own copy, from the checkout", [sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", str(d)], user=who if who != "root" else "")]
 
 
 def make_wrapper(tool: str, venv: Path) -> None:
@@ -332,7 +333,52 @@ def run(steps: list[Step], dry: bool = False, out: Callable[[str], None] = print
     return 0
 
 
+# ---------------------------------------------------------------- the command brings itself up to date first
+
+def package_digest(pkg: Path) -> str:
+    """A fingerprint of the command's code and catalog: its .py files and tools.json, by name and content."""
+    h = hashlib.sha1()
+    for f in sorted(list(pkg.glob("*.py")) + list(pkg.glob("tools.json"))):
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
+
+
+def refresh_self(gitdir: str = "", out: Callable[[str], None] = print) -> None:
+    """Before an install or an update: pull the checkout of flexitools-core (as its owner, fast-forward only) and, when its code differs from what is running, reinstall it
+    and run the same command again from the new copy. An install or update then never works from an older catalog or older steps than the checkout has. A checkout that is not
+    there, is not the known repository, has local changes or cannot be pulled is left alone (with a note); FLEXITOOLS_NO_SELF_UPDATE=1 turns this off."""
+    if os.environ.get("FLEXITOOLS_NO_SELF_UPDATE") or os.environ.get("FLEXITOOLS_REFRESHED"):
+        return
+    try:
+        e = catalog()["flexitools"]
+        d = git_folder(gitdir) / e["checkout"]
+        st = checkout_state(d, e)
+        if not st["exists"]:
+            return
+        steps = source_steps(e, "update", d, st, d.parent, os.geteuid() == 0)
+    except ManageError as x:
+        out(f"flexitools: not bringing itself up to date first: {x}")
+        return
+    running = Path(__file__).resolve().parent
+    before = package_digest(running)
+    if steps and run(steps, out=out) != 0:
+        out("flexitools: the checkout could not be pulled: going on with what is installed")
+        return
+    new = d / "flexitools_core"
+    if not new.is_dir() or package_digest(new) == before:
+        return
+    if running != new.resolve():
+        if run(self_steps(d, os.geteuid() == 0), out=out) != 0:
+            out("flexitools: could not reinstall itself: going on with what is installed")
+            return
+    out("flexitools: newer code: running the command again from it")
+    os.environ["FLEXITOOLS_REFRESHED"] = "1"
+    os.execv(sys.executable, [sys.executable, "-m", "flexitools_core", *sys.argv[1:]])
+
+
 def main(what: str, name: str, *, dry_run: bool = False, **where) -> int:
+    if what in ("install", "update") and name != "flexitools" and not dry_run:
+        refresh_self(where.get("gitdir", ""))
     try:
         steps = plan(name, what, **where)
     except ManageError as x:
