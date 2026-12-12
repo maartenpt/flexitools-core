@@ -8,8 +8,10 @@ still found by its distribution (importlib.metadata) and its command on the PATH
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from importlib import metadata, resources
 from pathlib import Path
@@ -50,6 +52,32 @@ def _registered() -> dict[str, dict]:
     return out
 
 
+def venv_candidates() -> list[Path]:
+    """The environments the tools may live in besides this one: the one FLEXITOOLS_VENV names, the ones recorded, TEITOK's own (the shared and the group project's
+    Resources/venv, where the pages run `python -m TOOL`) and the usual /opt/NAME/.venv of a tool with its own."""
+    from . import manage
+    out: list[Path] = []
+    cands = [os.environ.get("FLEXITOOLS_VENV", "")] + [(r or {}).get("venv", "") for r in environments.load().values()]
+    for var in ("TT_SHARED", "TT_GROUP"):
+        d = manage.teitok_var(var)
+        cands.append(str(Path(d) / "Resources" / "venv") if d else "")
+    cands += [str(p.parent.parent) for pat in ("/opt/*/.venv/bin/python", "/opt/*/venv/bin/python") for p in sorted(Path("/").glob(pat[1:]))]
+    for c in cands:
+        if c and (Path(c) / "bin" / "python").exists() and Path(c).resolve() not in {x.resolve() for x in out} and Path(c).resolve() != Path(sys.prefix).resolve():
+            out.append(Path(c))
+    return out
+
+
+def _versions_in(venv: Path, names: list[str]) -> dict[str, str]:
+    """Which of the tools are installed in the environment VENV, with their versions (one start of its Python)."""
+    code = "import json,sys,importlib.metadata as m\nout={}\nfor n in sys.argv[1:]:\n    try: out[n]=m.version(n)\n    except Exception: pass\nprint(json.dumps(out))"
+    try:
+        r = subprocess.run([str(venv / "bin" / "python"), "-c", code, *names], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 and r.stdout.strip() else {}
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return {}
+
+
 def tools() -> list[Tool]:
     reg = _registered()
     out: dict[str, Tool] = {}
@@ -77,6 +105,13 @@ def tools() -> list[Tool]:
                 t.version = ver[-1] if ver else None
             except Exception:
                 pass
+    missing = [t.name for t in out.values() if not t.installed]
+    for v in venv_candidates() if missing else []:        # the tools live in the environments TEITOK runs them from, not in the one this command is in
+        for name, ver in _versions_in(v, missing).items():
+            t = out[name]
+            if not t.installed:
+                t.installed, t.version, t.info = True, ver, {"elsewhere": True, "venv": str(v)}
+        missing = [n for n in missing if not out[n].installed]
     return sorted(out.values(), key=lambda t: (not t.installed, t.name))
 
 
