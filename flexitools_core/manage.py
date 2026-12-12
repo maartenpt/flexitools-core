@@ -149,10 +149,14 @@ def checkout_state(d: Path, e: dict) -> dict:
 
 
 def follow_target(d: Path, state: dict) -> str:
-    """What an update moves a checkout to: its own branch's remote, or (detached) the repository's `stable` branch, else its default branch."""
+    """What an update moves a checkout to: its own branch's remote, or (detached) the release: `main` where the repository has the dev/main split (main = released,
+    dev = development), else its `stable` branch, else its default branch. The same rule as install-stack.pl's stable channel and the admin page."""
     if state["branch"]:
         return f"origin/{state['branch']}"
-    if git(["rev-parse", "--verify", "-q", "origin/stable"], d)[0] == 0:
+    has = lambda b: git(["rev-parse", "--verify", "-q", f"origin/{b}"], d)[0] == 0
+    if has("dev") and has("main"):
+        return "origin/main"
+    if has("stable"):
         return "origin/stable"
     code, ref = git(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], d)
     return ref if code == 0 and ref else "origin/main"

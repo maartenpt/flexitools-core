@@ -102,7 +102,7 @@
 
 		# Parse what `git ls-remote --symref URL HEAD` said into array(time, branch, sha, error)
 		function fx_parse_head ( $code, $out, $err ) {
-			$r = array("time" => time(), "branch" => "", "sha" => "", "stable" => "", "error" => "");
+			$r = array("time" => time(), "branch" => "", "sha" => "", "stable" => "", "dev" => "", "main" => "", "error" => "");
 			if ( $code !== 0 ) {
 				if ( stripos($err, "could not read Username") !== false || stripos($err, "Authentication failed") !== false ) $r['error'] = "the repository is private (it needs a login): this page cannot look at it";
 				else $r['error'] = $err !== "" ? preg_replace('/\s+/', ' ', substr($err, 0, 160)) : "no answer";
@@ -111,7 +111,7 @@
 			foreach ( explode("\n", $out) as $line ) {
 				if ( preg_match('#^ref:\s+refs/heads/(\S+)\s+HEAD#', $line, $m) ) $r['branch'] = $m[1];
 				else if ( preg_match('/^([0-9a-f]{40})\s+HEAD$/', $line, $m) ) $r['sha'] = $m[1];
-				else if ( preg_match('#^([0-9a-f]{40})\s+refs/heads/stable$#', $line, $m) ) $r['stable'] = $m[1];
+				else if ( preg_match('#^([0-9a-f]{40})\s+refs/heads/(stable|dev|main)$#', $line, $m) ) $r[$m[2]] = $m[1];
 			};
 			if ( $r['sha'] == "" ) $r['error'] = "the repository has no default branch";
 			return $r;
@@ -128,7 +128,7 @@
 				$k = $e['url'];
 				if ( !$refresh && isset($all[$k]) && time() - ( $all[$k]['time'] ?? 0 ) < 900 ) { $fx_heads[$k] = $all[$k]; continue; };
 				$env = array("PATH" => getenv("PATH") ?: "/usr/bin:/bin", "HOME" => sys_get_temp_dir(), "GIT_TERMINAL_PROMPT" => "0", "LC_ALL" => "C");
-				$p = @proc_open(array("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=15", "ls-remote", "--symref", $k, "HEAD", "refs/heads/stable"), array(1 => array("pipe", "w"), 2 => array("pipe", "w")), $pipes, null, $env);
+				$p = @proc_open(array("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=15", "ls-remote", "--symref", $k, "HEAD", "refs/heads/stable", "refs/heads/dev", "refs/heads/main"), array(1 => array("pipe", "w"), 2 => array("pipe", "w")), $pipes, null, $env);
 				if ( !is_resource($p) ) { $fx_heads[$k] = fx_parse_head(-1, "", "git cannot be run"); continue; };
 				stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
 				$run[$k] = array($p, $pipes, "", "");
@@ -230,6 +230,14 @@
 			return $row;
 		}
 
+		# The release of a repository: array(name, sha). `main` where it has the dev/main split (main = released, dev = development), else its `stable` branch, else its default branch.
+		# The same rule as install-stack.pl's stable channel and `flexitools update`.
+		function fx_release ( $rem ) {
+			if ( ( $rem['dev'] ?? "" ) !== "" && ( $rem['main'] ?? "" ) !== "" ) return array("main", $rem['main']);
+			if ( ( $rem['stable'] ?? "" ) !== "" ) return array("stable", $rem['stable']);
+			return array($rem['branch'] ?? "", $rem['sha'] ?? "");
+		}
+
 		# One row of the overview for ENTRY: array(installed, checkout, status text, level ok|warn|bad|info, follows text)
 		function fx_overview_row ( $e, $gitfolder, $refresh = false ) {
 			$inst = fx_installed($e);
@@ -244,12 +252,12 @@
 			if ( $row['version'] === "" ) $row['version'] = $co['describe'];
 			if ( !fx_remote_matches($co['origin'], $e) ) { $row['status'] = "the checkout's origin (" . $co['origin'] . ") is not the known repository: left alone"; $row['level'] = "bad"; return $row; };
 			$rem = fx_remote_head($e, $refresh);
-			if ( $rem['error'] === "" ) $row['release'] = ( $rem['stable'] ?? "" ) !== "" ? "stable" : $rem['branch'];
+			if ( $rem['error'] === "" ) $row['release'] = fx_release($rem)[0];
 			if ( $co['branch'] === "" ) {
 				# detached: on a version (the installer's stable channel does that); the release is the repository's `stable` branch where there is one, else its default branch
 				$row['follows'] = "a version (" . $co['describe'] . ")";
 				if ( $rem['error'] !== "" ) { $row['status'] = "cannot reach the repository: " . $rem['error']; $row['level'] = "warn"; return $row; };
-				$rel = ( $rem['stable'] ?? "" ) !== "" ? $rem['stable'] : $rem['sha']; $relname = ( $rem['stable'] ?? "" ) !== "" ? "stable" : $rem['branch'];
+				list($relname, $rel) = fx_release($rem);
 				if ( $rel === $co['sha'] ) { $row['status'] = "at the current release ($relname)"; $row['level'] = "ok"; }
 				else {
 					list($code) = fx_git(array("merge-base", "--is-ancestor", $rel, "HEAD"), $co['dir']);

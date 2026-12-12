@@ -30,7 +30,7 @@ descriptor here, or has problems of its own, is itself `bad` (`warn` when `optio
 
 A catalog entry with `update: user` (and `installer`, the component's own installer relative to its checkout) can be brought up to date from the admin page, as the web server's user, without root:
 `flexitools-update.php` fast-forwards the checkout (`git pull --ff-only` of the branch it is on; a checkout on a version, which is what the installer's stable channel leaves, moves forward along the
-repository's `stable` or default branch) and then runs the installer with fixed arguments (`--modules DIR` or `--shared DIR` for the layer the component is installed in, and `--keep-old`).
+repository's release: `main` where it has the dev/main split, else its `stable` branch, else its default branch) and then runs the installer with fixed arguments (`--modules DIR` or `--shared DIR` for the layer the component is installed in, and `--keep-old`).
 It does this only when the checkout's `origin` is the known repository, the checkout has no local changes and is not ahead of its branch, the web server can write to the checkout and to the layer, and the
 component is already installed. The page first shows the commits and files that would change, and does nothing until a form carrying the session's token is posted.
 A component with `install: user` (and an `installer`) that is not installed yet can be installed from the page too: it is cloned from its known repository into the git folder (when the web server can write there), and its installer is run with `--modules DIR` (when the modules layer is writable) or `--shared DIR`. Once its repository is public that will be parallel-worlds (its entry waits under `unpublished` in `tools.json` until then), and today the TEITOK pages of flexipipe and flexasr (the Python package of a tool is always installed from the command line). Everything else in the catalog (the search stack, TEITOK itself, and geomap and lexistore once they are public) is listed, with its status, and installed from the command line.
@@ -59,6 +59,19 @@ installer names `install-teitok-modules.pl` (flexipipe), `install-teitok-ui.pl` 
 catalog entry has (`command`, `probe`, `installer`/`manifest`). `flexitools info NAME` gives everything about one entry: what it is, whether and where it is here (environment, program path or
 the layer of its TEITOK pages), its checkout (branch or release, origin, local changes), and the commands that install, update and check it. An entry that is only TEITOK pages (geomap, lexistore,
 parallel-worlds, once their repositories are public) is installed, updated and checked by the same commands.
+
+## The page for the project's administrators: `action=flexitools`
+
+One page with two functions, for the administrators of the project (an ordinary project administrator, who uses the tools for a corpus):
+
+* **Without a file** (`index.php?action=flexitools`): the tools installed in this TEITOK as cards (what each does, its version) with the options that do not rely on a single XML file: set-up and models,
+  transcription, OCR, alignment, search. The global administrators of the shared project also get the link to `flexitools-admin` (where things are installed, updated and checked) and the list of the rest of the family.
+* **With a file** (`index.php?action=flexitools&cid=FILE`): what the installed tools can do with that file: annotate it, edit its transcript, correct its OCR ... each a link to the tool's page for that file.
+  A file id with a folder trick, or a file that is not in the project, gives the page without a file.
+
+What each tool offers comes from the `actions` of its catalog entry: `action` (the TEITOK page), `title`, `scope` (`corpus`, the default, or `file`: the page works on one XML file and gets `&cid=FILE`) and an optional `query` (`act=edit`).
+A link is shown only where the page is installed. The page reads only files (manifests, the environment's package folders, the layers' `Sources/`): it starts no program and asks no repository.
+`flexitools-tools.php` holds the data, so that a later page that chains the tools (convert, tokenize, tag, index) can use the same cards.
 
 ## The command-line check
 

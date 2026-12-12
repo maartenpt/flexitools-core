@@ -34,7 +34,9 @@
         "flexitools-jobs.php",
         "flexitools-guard.php",
         "flexitools-edit.php",
-        "flexitools-xml.php"
+        "flexitools-xml.php",
+        "flexitools.php",
+        "flexitools-tools.php"
       ],
       "fix": "The shared PHP files of flexitools are not all installed.",
       "cli": [

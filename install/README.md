@@ -58,7 +58,7 @@ passed along: `sudo --preserve-env=SSH_AUTH_SOCK perl …/install-stack.pl`):
 
 | Channel | What it installs | For |
 |---|---|---|
-| `stable` | released versions: each repository's `stable` branch (flexicorp, pando, fqs, flexencoder), checked out detached, so a rollback that moves it back is followed too. In a repository that develops on `dev` and has no `stable` branch (any more): its `main` | production servers; the default for a first install |
+| `stable` | released versions: `main` in a repository with the dev/main split (main = released, dev = development), even where an older `stable` branch is still there; in any other repository (flexicorp, flexencoder ...) its `stable` branch, checked out detached, so a rollback that moves it back is followed too. A checkout that sits on a branch of its own (`dev` ...) stays there and is pulled. |
 | `edge` | the newest commits: every checkout follows the edge branch: `dev` where the repository has one, else `main` (`--edge-branch` names another for all; `git pull --ff-only`). It is named, not taken from GitHub's default branch, which may be `stable`: a fresh clone, a checkout a stable run left on `stable` and one on `main`/`master` go to it; a checkout on a branch of its own keeps following that one | test servers and development machines |
 
 `--channel stable|edge` sets it; it is kept (`/usr/local/share/teitok-stack/channel`), so later
@@ -69,13 +69,12 @@ newest pando on an otherwise stable stack; it is kept too, and `--pando-ref ''` 
 `--edge-branch NAME` is kept the same way (`--edge-branch ''` goes back to the default).
 
 The ecosystem is moving to `main` = released, `dev` = development (flexitools
-dev/BRANCH-MODEL-MIGRATION.md). The rules above make that move safe for every installation: a
-repository gets `dev` first and edge follows it from then on, while stable keeps using the `stable`
-branch for as long as it exists (releases move it together with `main`); only then is `stable`
-removed and stable installations follow `main`. `--detect` prints the channel and the kept refs; the manifest records where each checkout
+dev/BRANCH-MODEL-MIGRATION.md). A repository that has both follows `main` in the stable channel as soon as it has `dev`, whether or not an old `stable` branch is
+still there (it can be deleted at any time: nothing follows it any more); edge follows `dev`. A repository without `dev` keeps following its `stable` branch until it has one.
+`--detect` prints the channel and the kept refs; the manifest records where each checkout
 stood (`checkouts`). TEITOK itself is pulled in both channels.
 
-A release moves a repository's `stable` branch to its new tag (`git push origin v0.3.1:stable`);
+In a repository that still follows `stable`, a release moves that branch to its new tag (`git push origin v0.3.1:stable`);
 stable installations move to it on their next run, with no change to flexicorp or this
 installer. Move `stable` only to versions that work with the other repositories' `stable`:
 the maintainers' release check builds the newest tags of all four together, runs each

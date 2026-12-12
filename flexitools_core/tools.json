@@ -1,5 +1,5 @@
 {
- "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK). `host` (default github.com; only github.com and gitlab.com are ever used) and `remotes` (every address that counts as the same repository, as host/owner/name; default: the owners above) are for the entries that live elsewhere, like TEITOK; `root: ttroot` means the checkout is the TEITOK root, not a folder of the git folder; `manage` is the TEITOK action that manages it. `update: user` (with `installer`, the component's own installer, relative to its checkout) means the admin page may bring an installed component up to date: a fast-forward pull of the checkout's own branch, then that installer, as the web server's user. Everything else is updated from the command line. `probe` (programs with no manifest): the programs to run, found where TEITOK's settings put them (bin/NAME, defaults/base/bin, else /usr/local/bin), with the arguments that make them print their version (empty: only check that they are there); that is how the overview tells that a component is built and installed. `stack` (the components install-stack.pl builds and installs: its --only name) are handled by that script; `flexitools install|update|check NAME` does the others itself from `installer`, `command` and `repo` (see manage.py). `selfinstall`: the command itself is an installed copy of this checkout, so an install or update also reinstalls it into its own environment (flexitools is done by flexitools itself, not by the stack installer: pull, pages installer, check).",
+ "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK). `host` (default github.com; only github.com and gitlab.com are ever used) and `remotes` (every address that counts as the same repository, as host/owner/name; default: the owners above) are for the entries that live elsewhere, like TEITOK; `root: ttroot` means the checkout is the TEITOK root, not a folder of the git folder; `manage` is the TEITOK action that manages it. `update: user` (with `installer`, the component's own installer, relative to its checkout) means the admin page may bring an installed component up to date: a fast-forward pull of the checkout's own branch, then that installer, as the web server's user. Everything else is updated from the command line. `probe` (programs with no manifest): the programs to run, found where TEITOK's settings put them (bin/NAME, defaults/base/bin, else /usr/local/bin), with the arguments that make them print their version (empty: only check that they are there); that is how the overview tells that a component is built and installed. `stack` (the components install-stack.pl builds and installs: its --only name) are handled by that script; `flexitools install|update|check NAME` does the others itself from `installer`, `command` and `repo` (see manage.py). `selfinstall`: the command itself is an installed copy of this checkout, so an install or update also reinstalls it into its own environment (flexitools is done by flexitools itself, not by the stack installer: pull, pages installer, check). `actions` (the TEITOK actions its pages answer to: `action`, `title`, `scope` corpus (the default: needs no file) or file (the page works on one XML file, which gets `&cid=FILE`), and an optional `query` such as `act=edit`): the page action=flexitools lists them as links where the page is installed, the corpus ones without a cid and the file ones with one.",
  "tools": [
   {
    "name": "flexiconv",
@@ -19,7 +19,25 @@
    "install": "user",
    "update": "user",
    "installer": "teitok_modules/install-teitok-modules.pl",
-   "note": "only its TEITOK pages: the Python package itself is installed from the command line"
+   "note": "only its TEITOK pages: the Python package itself is installed from the command line",
+   "actions": [
+    {
+     "action": "flexipipe",
+     "title": "NLP pipeline and models",
+     "scope": "corpus"
+    },
+    {
+     "action": "flexipipe",
+     "title": "Training models",
+     "scope": "corpus",
+     "query": "act=training"
+    },
+    {
+     "action": "flexipipe",
+     "title": "Annotate this document",
+     "scope": "file"
+    }
+   ]
   },
   {
    "name": "flexalign",
@@ -29,7 +47,14 @@
    "repo": "ufal/flexalign",
    "manifest": "flexalign-teitok-modules",
    "install": "cli",
-   "installer": "teitok_modules/install-flexalign.pl"
+   "installer": "teitok_modules/install-flexalign.pl",
+   "actions": [
+    {
+     "action": "flexalign",
+     "title": "Alignment",
+     "scope": "corpus"
+    }
+   ]
   },
   {
    "name": "flexasr",
@@ -40,7 +65,25 @@
    "manifest": "flexasr-teitok",
    "install": "cli",
    "update": "user",
-   "installer": "teitok_modules/install-flexasr.pl"
+   "installer": "teitok_modules/install-flexasr.pl",
+   "actions": [
+    {
+     "action": "flexasr",
+     "title": "Transcribe audio",
+     "scope": "corpus"
+    },
+    {
+     "action": "spoken-edit",
+     "title": "Edit the transcript",
+     "scope": "file",
+     "query": "act=edit"
+    },
+    {
+     "action": "spoken-edit",
+     "title": "View the transcript",
+     "scope": "file"
+    }
+   ]
   },
   {
    "name": "flexocr",
@@ -50,7 +93,30 @@
    "repo": "maartenpt/flexocr",
    "manifest": "flexocr-teitok",
    "install": "cli",
-   "installer": "teitok_modules/install-flexocr.pl"
+   "installer": "teitok_modules/install-flexocr.pl",
+   "actions": [
+    {
+     "action": "flexocr",
+     "title": "OCR and HTR",
+     "scope": "corpus"
+    },
+    {
+     "action": "ocr-edit",
+     "title": "Correct the OCR",
+     "scope": "file"
+    },
+    {
+     "action": "flexocr",
+     "title": "Boxes and engines",
+     "scope": "file",
+     "query": "act=map"
+    },
+    {
+     "action": "witness-edit",
+     "title": "Witness readings",
+     "scope": "file"
+    }
+   ]
   },
   {
    "name": "xmltokenizer",
@@ -99,7 +165,14 @@
    "repo": "ufal/flexicorp",
    "manifest": "flexicorp-teitok-ui",
    "install": "cli",
-   "stack": "flexicorp"
+   "stack": "flexicorp",
+   "actions": [
+    {
+     "action": "flexicorp",
+     "title": "Search",
+     "scope": "corpus"
+    }
+   ]
   },
   {
    "name": "pando",
@@ -160,7 +233,14 @@
      "args": "version"
     }
    ],
-   "stack": "xmlindexer"
+   "stack": "xmlindexer",
+   "actions": [
+    {
+     "action": "xmlindexer",
+     "title": "XML search",
+     "scope": "corpus"
+    }
+   ]
   }
  ],
  "unpublished_comment": "Not read by anything: entries for repositories that are not public yet. Move one into `components` when its repository exists (the owner is maartenpt for now).",
@@ -173,7 +253,13 @@
    "manifest": "parallel-worlds-modules",
    "install": "user",
    "update": "user",
-   "installer": "teitok_modules/install-parallel-worlds.pl"
+   "installer": "teitok_modules/install-parallel-worlds.pl",
+   "actions": [
+    {
+     "action": "parallel_worlds",
+     "title": "Parallel texts"
+    }
+   ]
   },
   {
    "name": "geomap",
@@ -181,7 +267,17 @@
    "does": "maps in TEITOK: the atlas (maps from queries) and area maps kept as files",
    "repo": "maartenpt/geomap",
    "manifest": "geomap",
-   "install": "cli"
+   "install": "cli",
+   "actions": [
+    {
+     "action": "atlas",
+     "title": "Atlas"
+    },
+    {
+     "action": "areamap",
+     "title": "Area maps"
+    }
+   ]
   },
   {
    "name": "lexistore",

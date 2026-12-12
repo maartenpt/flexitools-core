@@ -58,12 +58,13 @@
 #   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,flexitools,xmlindexer,xmltokenizer,geomap
 #   --skip LIST           components to leave out
 #   --channel stable|edge which versions to install, kept for later runs (and --cron):
-#                         stable   released versions: each repository's `stable` branch,
-#                                  which a release moves to its new tag (followed both
-#                                  ways: a rollback moves it back); in a repository with a
-#                                  `dev` branch and no `stable` branch, its `main` (the
-#                                  branch model where main = released, dev = development;
-#                                  dev/BRANCH-MODEL-MIGRATION.md). The default for a
+#                         stable   released versions: `main` in a repository with the dev/main
+#                                  split (main = released, dev = development; dev/BRANCH-
+#                                  MODEL-MIGRATION.md), even where an older `stable` branch is
+#                                  still there; in any other repository its `stable` branch,
+#                                  which a release moves to its new tag (followed both ways: a
+#                                  rollback moves it back). A checkout that sits on a branch of
+#                                  its own (dev ...) stays there and is pulled. The default for a
 #                                  first install
 #                         edge     the newest commits: every checkout follows the edge
 #                                  branch (--edge-branch, git pull --ff-only); a checkout on
@@ -816,9 +817,9 @@ sub edge_branch_of {
 # what a component's checkout is put on: an explicit --X-ref (kept); else on edge the edge
 # branch (a checkout on a branch of its own keeps following it; one detached, on `stable` (a
 # fresh clone where that is the remote's default) or on main/master goes to the edge branch);
-# on stable the remote's `stable` branch, checked out detached (so that a release moved back
-# is followed too; a checkout that sits on a branch of its own, like dev, is not moved: it is pulled);
-# a repository without one is left as it is
+# on stable `main` where the repository has the dev/main split, else the remote's `stable` branch, checked
+# out detached (so that a release moved back is followed too; a checkout that sits on a branch of its own,
+# like dev, is not moved: it is pulled); a repository with neither is left as it is
 sub ref_for {
 	my $c = shift;
 	return $REF{$c} if $REF{$c} ne '';
@@ -843,11 +844,11 @@ sub ref_for {
 		# whatever the channel. Only a detached checkout (what this installer leaves on a release) or one on a release branch moves with the release.
 		my $on = git_in( $dir, 'rev-parse', '--abbrev-ref', 'HEAD' );
 		return '' if $on ne 'HEAD' && $on !~ /^(?:stable|main|master)$/;
-		# `stable` while it exists (during the move to main = released it moves with main); then
-		# `main` in a repository that develops on `dev`
-		return 'origin/stable' if git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/stable' ) ne '';
+		# a repository with the dev/main split releases on `main` (`main` = released, `dev` = development): that is what the stable channel follows, even where
+		# an older `stable` branch is still there. Any other repository follows its `stable` branch while it has one
 		return 'origin/main' if git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/dev' ) ne ''
 			&& git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/main' ) ne '';
+		return 'origin/stable' if git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/stable' ) ne '';
 		warn_("$c: its repository has no stable branch: left as it is (" . describe($dir) . ")");
 		return undef;
 	};
