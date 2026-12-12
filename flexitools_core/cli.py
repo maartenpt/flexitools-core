@@ -28,6 +28,7 @@ def main(argv=None) -> int:
     p.add_argument("--all", action="store_true", help="also the tools that are not installed")
     p = sub.add_parser("info", help="everything about one component: what it is, where it is, its checkout, its TEITOK pages, how to install and update it")
     p.add_argument("name")
+    p.add_argument("--git-folder", default="", help="where the checkouts are (default: the stack's git folder, /home/git)")
     p = sub.add_parser("doctor", help="what is wrong: commands not on the PATH, commands that do not start (wrong environment, missing module), tools that do not register themselves")
     p.add_argument("--no-run", action="store_true", help="do not start the commands (--help), only look")
     p = sub.add_parser("settings", help="where each tool's command is, which Python it runs, and the variables that change that")
@@ -60,7 +61,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "info":
         from . import describe
-        return describe.show(a.name)
+        return describe.show(a.name, gitdir=a.git_folder)
     if a.cmd == "doctor":
         bad = 0
         for name, st, what in directory.doctor(run=not a.no_run):

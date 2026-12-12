@@ -127,7 +127,7 @@ def catalog_entries() -> list[dict]:
 def kind_of(e: dict) -> list[str]:
     """What an entry is, from what the catalog says it has: a Python tool (a command in an environment), a program (built, on the PATH), TEITOK pages, TEITOK itself."""
     k = []
-    if e.get("command"):
+    if e.get("command") or e.get("selfinstall"):
         k.append("Python tool")
     if e.get("probe"):
         k.append("program")
@@ -187,6 +187,9 @@ def entries() -> list[Tool]:
                 t.info["pages"] = m
                 if not t.installed and "Python tool" not in t.kind and not e.get("probe"):
                     t.installed, t.version = True, m["version"] or m["commit"] or None
+        if e.get("selfinstall"):          # the command that is running is this entry
+            from . import __version__
+            t.installed, t.version, t.on_path = True, __version__, shutil.which("flexitools")
         if e.get("root") == "ttroot":
             root = manage.teitok_var("TT_ROOT")
             if root and (Path(root) / ".git").exists():

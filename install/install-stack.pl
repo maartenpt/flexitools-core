@@ -17,8 +17,11 @@
 #               is always made (and pulled first: a pull that updates this script restarts it)
 #   xmlindexer  the XML byte-range indexer (xmlindexer program, C++17 + cmake + expat) and its TEITOK pages
 #               (the XML search; the program is what TEITOK's TTXML and xmlhandle use for big files when it is
-#               on the PATH). Optional: skipped, with a note, where there is no compiler, cmake or expat, or
+#               on the PATH). Recommended, not required: skipped, with a note, where there is no compiler, cmake or expat, or
 #               its repository cannot be reached
+#   xmltokenizer the XML tokenizer (Python package, into TEITOK's venv, as the web user): the more robust tokenizer
+#               (flexipipe's TEITOK write-back imports it; TEITOK's own Perl xmltokenize.pl is what is used without it).
+#               Recommended, like xmlindexer: skipped, with a note, where there is no venv yet or its repository cannot be reached
 #   geomap      the geomap pages (atlas, area maps: teitok_modules/install-geomap.pl), from its
 #               checkout in the git folder (<git folder>/geomap) — skipped where there is none.
 #               The atlas came with flexicorp's pages before: where geomap is not installed, the
@@ -52,7 +55,7 @@
 #                         [the folder of the flexicorp checkout this script runs from;
 #                          else the one the previous run used; else next to TEITOK]
 #   --prefix DIR          binaries and libraries (default /usr/local)
-#   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,flexitools,xmlindexer,geomap
+#   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,flexitools,xmlindexer,xmltokenizer,geomap
 #   --skip LIST           components to leave out
 #   --channel stable|edge which versions to install, kept for later runs (and --cron):
 #                         stable   released versions: each repository's `stable` branch,
@@ -88,6 +91,8 @@
 #   --flexitools-ref REF
 #   --xmlindexer-repo URL (default https://github.com/maartenpt/xmlindexer.git)
 #   --xmlindexer-ref REF
+#   --xmltokenizer-repo URL (default https://github.com/ufal/xmltokenizer.git)
+#   --xmltokenizer-ref REF
 #   --geomap-ref REF      a branch, tag or commit for the geomap checkout (it is not cloned: check it
 #                         out into the git folder to install it)
 #   --manatee-src DIR     a manatee-open source tree configured as KonText's Manatee is
@@ -149,12 +154,13 @@ my %o = (
 	'flexencoder-repo' => 'https://github.com/ufal/flexencoder.git',
 	# flexitools-core and xmlindexer are still under maartenpt (they move to ufal: change these two defaults, and in install-teitok.pl and docker/Dockerfile.teitok)
 	'xmlindexer-repo'  => 'https://github.com/maartenpt/xmlindexer.git',
+	'xmltokenizer-repo' => 'https://github.com/ufal/xmltokenizer.git',
 	'flexitools-repo'  => 'https://github.com/maartenpt/flexitools-core.git',
 	only => '', skip => '',
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script
 GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'modules=s', 'web-user=s', 'git-folder=s', 'channel=s', 'edge-branch=s',
-	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
+	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'xmltokenizer-repo=s', 'xmltokenizer-ref=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
 	'manatee-src=s', 'portal=s', 'no-pull', 'no-deps', 'fqs-admin=s', 'no-check', 'no-frontends', 'force:s', 'cron', 'auto-update:s', 'no-auto-update', 'help|h' ) or exit 2;
 my $CRON = $o{cron} ? 1 : 0;
 $o{q} = 1 if $CRON;
@@ -491,7 +497,7 @@ my $THIS_INSTALL = "teitok_root=$D->{teitok_root}\nshared=$D->{shared}\nweb_user
 	if ( open my $cf, '>', $CONFIRMED ) { print $cf $THIS_INSTALL; close $cf; }
 }
 
-my %want = map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer geomap);
+my %want = map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer xmltokenizer geomap);
 if ( $o{only} ) { %want = map { $_ => 1 } split /[,\s]+/, $o{only}; }
 delete $want{$_} for split /[,\s]+/, $o{skip};
 
@@ -506,7 +512,7 @@ fail("--channel is stable or edge, not '$CHANNEL'") unless $CHANNEL =~ /^(?:stab
 my $CHANNEL_WHY = defined $o{channel} ? '--channel' : defined $KEPT{channel} ? "kept in $CHANNEL_FILE"
 	: -f $MANIFEST ? 'an installation from before channels: it keeps following the branches' : 'a first install';
 my %REF;    # component => the branch, tag or commit asked for ('' = what its channel says)
-for my $c (qw(flexicorp pando fqs flexencoder flexitools xmlindexer geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
+for my $c (qw(flexicorp pando fqs flexencoder flexitools xmlindexer xmltokenizer geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
 # the branch edge follows: named, not "the remote's default", which may be `stable`. Not given:
 # per repository `dev` where it has one (main = released, dev = development), else `main`
 my $EDGE_BRANCH = $o{'edge-branch'} // $KEPT{'edge-branch'} // '';
@@ -896,8 +902,18 @@ if ( $want{xmlindexer} ) {
 	if ( -d "$GIT/xmlindexer/.git" || capture( 'GIT_TERMINAL_PROMPT=0 git ls-remote ' . q_( $o{'xmlindexer-repo'} ) . ' HEAD 2>/dev/null' ) ne '' ) {
 		( $XMLIDX, $XMLIDX_COMMIT ) = checkout( 'xmlindexer', $o{'xmlindexer-repo'}, ref_for('xmlindexer') );
 	} else {
-		warn_("xmlindexer: $o{'xmlindexer-repo'} cannot be reached and there is no checkout in $GIT: left out (optional)");
+		warn_("xmlindexer: $o{'xmlindexer-repo'} cannot be reached and there is no checkout in $GIT: left out (recommended: without it TEITOK reads big files with the slower fallback, and the XML search pages have nothing to run on)");
 		$want{xmlindexer} = 0;
+	}
+}
+# xmltokenizer: recommended. Not reachable (no checkout yet, and the repository does not answer): left out with a note
+my ( $XMLTOK, $XMLTOK_COMMIT ) = ( '', '' );
+if ( $want{xmltokenizer} ) {
+	if ( -d "$GIT/xmltokenizer/.git" || capture( 'GIT_TERMINAL_PROMPT=0 git ls-remote ' . q_( $o{'xmltokenizer-repo'} ) . ' HEAD 2>/dev/null' ) ne '' ) {
+		( $XMLTOK, $XMLTOK_COMMIT ) = checkout( 'xmltokenizer', $o{'xmltokenizer-repo'}, ref_for('xmltokenizer') );
+	} else {
+		warn_("xmltokenizer: $o{'xmltokenizer-repo'} cannot be reached and there is no checkout in $GIT: left out (recommended: TEITOK then tokenizes with its Perl xmltokenize.pl, and flexipipe's TEITOK write-back is not available)");
+		$want{xmltokenizer} = 0;
 	}
 }
 # geomap (the atlas and area maps): installed where it is checked out next to the others, never cloned
@@ -985,11 +1001,12 @@ my %SRC = (
 	portal      => @PORTALS ? prints( source_print( $FLEXI, 'teitok_modules/portal' ), join( ';', @PORTALS ) ) : '',
 	flexitools  => $FLEXITOOLS ne '' ? prints( source_print( $FLEXITOOLS, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
 	xmlindexer  => $XMLIDX ne '' ? prints( source_print( $XMLIDX, '' ), $D->{modules} || $D->{shared} ) : '',
+	xmltokenizer => $XMLTOK ne '' ? prints( source_print( $XMLTOK, '' ), $D->{venv} ) : '',
 	geomap      => $GEOMAP ne '' ? prints( source_print( $GEOMAP, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
 );
 my %FORCE;
 if ( defined $o{force} ) {
-	%FORCE = $o{force} eq '' ? map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer geomap) : map { $_ => 1 } split /[,\s]+/, $o{force};
+	%FORCE = $o{force} eq '' ? map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer xmltokenizer geomap) : map { $_ => 1 } split /[,\s]+/, $o{force};
 }
 my ( %BUILT, @UNCHANGED );
 # true (and says so) when a component can be left as it is
@@ -1148,6 +1165,32 @@ if ( $want{pages} && !unchanged( 'pages', -f ( $D->{modules} || $D->{shared} ) .
 	$BUILT{pages} = 1;
 }
 
+# ── xmltokenizer (recommended): a Python package in TEITOK's venv, as the web user ──────────
+if ( $want{xmltokenizer} && $XMLTOK ne '' && !unchanged( 'xmltokenizer', -x "$D->{venv}/bin/python"
+		&& capture( cmdline( "$D->{venv}/bin/python", '-c', 'import xmltokenizer; print("ok")' ) ) eq 'ok' ) ) {
+	step('xmltokenizer (Python package in the TEITOK venv)');
+	my $venv = $D->{venv};
+	if ( !-x "$venv/bin/python" ) {
+		warn_("xmltokenizer: there is no Python environment at $venv yet (the flexicorp step creates it): left out; run this installer again once it exists");
+	} else {
+		my $src = fresh_dir('xmltokenizer-src');
+		copy_tree( $XMLTOK, $src );
+		remove_tree( map { "$src/$_" } qw(git tmp dev tests examples data Old) );
+		my $whl = fresh_dir('xmltokenizer-wheel');
+		run( 'build the wheel', [ "$venv/bin/python", '-m', 'pip', 'wheel', '--no-deps', '--no-cache-dir', '-q', '-w', $whl, $src ] );
+		my ($wf) = glob("$whl/xmltokenizer-*.whl");
+		fail('no xmltokenizer wheel was built') unless $wf;
+		run( '', [ 'chmod', '-R', 'a+rX', $whl ] );
+		run( "install it (as $WEBU)", [ as_user( $WEBU, "$venv/bin/python", '-m', 'pip', 'install', '--no-deps', '--force-reinstall', '--no-cache-dir', '-q', $wf ) ],
+			env => { HOME => ( getpwnam($WEBU) )[7] || '/tmp' } );
+		my $xv = capture( cmdline( as_user( $WEBU, "$venv/bin/python", '-c', 'import importlib.metadata as m, xmltokenizer; print(m.version("xmltokenizer"))' ) ) );
+		fail("xmltokenizer does not import in $venv as $WEBU") if $xv eq '';
+		say_("  installed: xmltokenizer $xv ($XMLTOK_COMMIT) into $venv\n");
+		$manifest{xmltokenizer} = { version => $xv, commit => $XMLTOK_COMMIT, venv => $venv, source => $SRC{xmltokenizer} };
+		$BUILT{xmltokenizer} = 1;
+	}
+}
+
 # ── flexitools-core pages (optional): the shared PHP other tools' pages need ──────────
 if ( $want{flexitools} && $FLEXITOOLS ne '' && !unchanged( 'flexitools', -f ( $D->{modules} || $D->{shared} ) . '/Sources/flexitools-jobs.php' ) ) {
 	step( 'flexitools shared pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ')' );
@@ -1168,7 +1211,7 @@ if ( $want{xmlindexer} && $XMLIDX ne '' && !unchanged( 'xmlindexer', -x "$PREFIX
 	my @missing = grep { !have($_) } qw(cmake c++);
 	push @missing, 'expat (expat.h)' unless expat_ok();
 	if (@missing) {
-		warn_( 'xmlindexer: not built, missing: ' . join( ', ', @missing ) . ' (Debian/Ubuntu: apt install cmake g++ libexpat1-dev; macOS: brew install cmake expat). TEITOK works without it' );
+		warn_( 'xmlindexer: not built, missing: ' . join( ', ', @missing ) . ' (Debian/Ubuntu: apt install cmake g++ libexpat1-dev; macOS: brew install cmake expat). recommended: without it TEITOK reads big files with the slower fallback, and the XML search pages have nothing to run on' );
 		$BUILT{xmlindexer} = 0;
 	} else {
 		my $b = fresh_dir('xmlindexer');
@@ -1633,7 +1676,7 @@ if ( $o{'fqs-admin'} ) {
 	print $fh "{\n  \"installer\": \"install-stack.pl $VERSION\",\n  \"updated\": \"" . strftime( '%Y-%m-%dT%H:%M:%S%z', localtime ) . "\",\n";
 	print $fh "  \"teitok_root\": \"$D->{teitok_root}\",\n  \"shared\": \"$D->{shared}\",\n  \"modules\": \"@{[ $D->{modules} // '' ]}\",\n  \"web_user\": \"$WEBU\",\n  \"git_folder\": \"$GIT\",\n  \"channel\": \"$CHANNEL\",\n  \"components\": {\n";
 	my @parts;
-	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer geomap)) {
+	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer xmltokenizer geomap)) {
 		if ( $manifest{$c} ) {
 			my $m = $manifest{$c};
 			my %e = ( %$m, installed => $m->{installed} // $STAMP );
@@ -1642,7 +1685,7 @@ if ( $o{'fqs-admin'} ) {
 	}
 	# where each checkout stood (a tag on stable): after the components, as a flat object
 	$AT{teitok} = $TT_COMMIT ne '' ? describe($TT) : '';
-	my @at = map { "\"$_\": \"$AT{$_}\"" } grep { ( $AT{$_} // '' ) ne '' } qw(teitok flexicorp pando fqs flexencoder flexitools-core xmlindexer geomap);
+	my @at = map { "\"$_\": \"$AT{$_}\"" } grep { ( $AT{$_} // '' ) ne '' } qw(teitok flexicorp pando fqs flexencoder flexitools-core xmlindexer xmltokenizer geomap);
 	print $fh join( ",\n", @parts ), "\n  },\n  \"checkouts\": {" . join( ', ', @at ) . "}\n}\n";
 	close $fh;
 	rename "$mf.new-$$", $mf;
@@ -1745,7 +1788,7 @@ if ( !$CRON ) {
 }
 
 step('Done');
-my @built = grep { $BUILT{$_} } qw(teitok flexicorp pages flexencoder pando fqs portal flexitools xmlindexer geomap);
+my @built = grep { $BUILT{$_} } qw(teitok flexicorp pages flexencoder pando fqs portal flexitools xmlindexer xmltokenizer geomap);
 say_( "  installed: " . ( @built ? join( ', ', @built ) : 'nothing to rebuild' ) . "\n" );
 say_( "  unchanged: " . join( ', ', @UNCHANGED ) . "\n" ) if @UNCHANGED;
 say_( "  updated by the pull: " . join( ', ', map { "$_ ($PULLED{$_})" } sort keys %PULLED )

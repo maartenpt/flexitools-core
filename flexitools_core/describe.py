@@ -4,11 +4,25 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Optional
 
 from . import directory, manage
 
 
-def facts(name: str) -> list[tuple[str, str]]:
+def running_copy(name: str, base: Path) -> Optional[tuple[str, str]]:
+    """For the component this command is itself: where the running code is from, and which branch it is on when that is a checkout."""
+    if name != "flexitools":
+        return None
+    from . import __version__
+    here = Path(__file__).resolve().parent.parent
+    if (here / ".git").exists():
+        st = manage.checkout_state(here, manage.catalog()[name])
+        desc = manage.git(["describe", "--tags", "--always"], here)[1]
+        return ("this command", f"{__version__}, running straight from the checkout {here}, " + (f"on branch {st['branch']}" if st["branch"] else "detached (follows the release)") + f", at {desc}")
+    return ("this command", f"{__version__}, an installed copy ({here}), not a checkout: a git pull does not change it, `flexitools update flexitools` reinstalls it from the checkout")
+
+
+def facts(name: str, gitdir: str = "") -> list[tuple[str, str]]:
     cat = manage.catalog()
     if name not in cat:
         raise manage.ManageError(f"unknown component {name!r} (flexitools list --all)")
@@ -25,7 +39,7 @@ def facts(name: str) -> list[tuple[str, str]]:
     elif e.get("installer") or e.get("manifest"):
         rows.append(("TEITOK pages", "not installed" + (f" (installer: {e['installer']})" if e.get("installer") else "")))
     try:
-        d = manage.git_folder() / e["checkout"]
+        d = manage.git_folder(gitdir) / e["checkout"]
         st = manage.checkout_state(d, e)
         if st["exists"]:
             desc = manage.git(["describe", "--tags", "--always"], d)[1]
@@ -35,6 +49,9 @@ def facts(name: str) -> list[tuple[str, str]]:
             rows.append(("checkout", f"none ({d} would be it)"))
     except manage.ManageError as x:
         rows.append(("checkout", str(x)))
+    me = running_copy(name, manage.git_folder(gitdir) if gitdir else Path("."))
+    if me:
+        rows.append(me)
     how = "install-stack.pl (it needs root and builds it)" if e.get("stack") else "flexitools itself (clone, install, check)"
     rows.append(("installed by", how))
     rows.append(("commands", f"sudo flexitools install {name} | update {name} | check {name}"))
@@ -45,9 +62,9 @@ def facts(name: str) -> list[tuple[str, str]]:
     return rows
 
 
-def show(name: str, out=print) -> int:
+def show(name: str, out=print, gitdir: str = "") -> int:
     try:
-        rows = facts(name)
+        rows = facts(name, gitdir)
     except manage.ManageError as x:
         print(f"flexitools info: {x}", file=sys.stderr)
         return 2

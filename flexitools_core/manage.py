@@ -184,7 +184,11 @@ def plan_stack(e: dict, what: str, base: Path) -> list[Step]:
         raise ManageError("install-stack.pl was not found (it is in the install/ folder of flexitools-core)")
     if what == "check":
         return [Step("check the stack", ["perl", str(script.with_name("check-stack.pl"))], fatal=False)]
-    return [Step(f"{what} {e['name']} with the stack installer", ["perl", str(script), "--only", e["stack"], *(["--force", e["stack"]] if what == "install" else [])])]
+    steps = [Step(f"{what} {e['name']} with the stack installer", ["perl", str(script), "--only", e["stack"], *(["--force", e["stack"]] if what == "install" else [])])]
+    if e.get("selfinstall"):     # the command is an installed copy of its checkout (install.sh pip-installs it): a pull alone would leave it as it was
+        who = owner_of(Path(sys.prefix)) if os.geteuid() == 0 else ""
+        steps.append(Step("this command's own copy, from the updated checkout", [sys.executable, "-m", "pip", "install", "-q", "--upgrade", str(base / e["checkout"])], user=who if who != "root" else ""))
+    return steps
 
 
 def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict) -> list[Step]:

@@ -63,11 +63,11 @@ for my $b (qw(flexencoder pando-index pando flexicorp-pando fqs)) {
 	my $v = $b eq 'flexencoder' ? '' : cap( "$p --version" );
 	ok( "$b: $p" . ( $v ? "  ($v)" : '' ) );
 }
-# xmlindexer is optional: TEITOK's TTXML and the XML search use it where it is on the web user's PATH
+# xmlindexer is recommended: TEITOK's TTXML and the XML search use it where it is on the web user's PATH
 {
 	my $xp = cap( as_u( $webu, "PATH=$fqs_path command -v xmlindexer" ) );
 	if ($xp) { my $xv = cap( as_u( $webu, "$xp version" ) ); ok( "xmlindexer: $xp" . ( $xv ? "  ($xv)" : '' ) ); }
-	else { wrn( 'xmlindexer not found (optional: TEITOK reads big files faster with it, and the XML search needs it)', 'install-stack.pl --only xmlindexer (needs cmake, a C++ compiler and expat)' ); }
+	else { wrn( 'xmlindexer not found (recommended: without it TEITOK reads big files with the slower fallback, and the XML search needs it)', 'install-stack.pl --only xmlindexer (needs cmake, a C++ compiler and expat)' ); }
 }
 my $fe = cap('flexencoder --help 2>&1');
 if ( $fe =~ /--output-pando/ ) { ok('flexencoder accepts --output-pando') } elsif ($fe) { bad( 'flexencoder does not accept --output-pando (too old for flexicorp reindex)', 'install-stack.pl --only flexencoder' ); }
@@ -86,6 +86,12 @@ else {
 	if ( !$v ) { bad( "import flexicorp fails as $webu", 'install-stack.pl --only flexicorp' ); }
 	elsif ( $v =~ /no-staging/ ) { bad( "flexicorp $v: too old (no staged reindex)", 'install-stack.pl --only flexicorp' ); }
 	else { my $want = ( $mf =~ /"flexicorp"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"/ ) ? $1 : ''; ok( "flexicorp " . ( split ' ', $v )[0] . ( $want && index( $v, $want ) != 0 ? " (manifest says $want)" : '' ) ); }
+}
+
+# ── xmltokenizer in the venv (recommended: the more robust tokenizer; flexipipe's TEITOK write-back imports it) ─
+if ( -x "$venv/bin/python" ) {
+	my $xt = cap( as_u( $webu, q_("$venv/bin/python") . q( -c 'import importlib.metadata as m, xmltokenizer; print(m.version("xmltokenizer"))') ) );
+	$xt ? ok("xmltokenizer $xt") : wrn( "xmltokenizer is not installed in $venv (recommended: it is the more robust tokenizer, and flexipipe's TEITOK write-back imports it; without it TEITOK tokenizes with its Perl xmltokenize.pl)", 'install-stack.pl --only xmltokenizer' );
 }
 
 # ── TEITOK pages ────────────────────────────────────────────────────────────
