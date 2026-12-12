@@ -178,17 +178,30 @@ def plan(name: str, what: str, *, gitdir: str = "", venv: str = "", shared: str 
     e = cat[name]
     base = git_folder(gitdir)
     if e.get("stack"):
-        return plan_stack(e, what, base)
+        return plan_stack(e, what, base, cat)
     return plan_generic(e, what, base, venv, shared, modules, cat)
 
 
-def plan_stack(e: dict, what: str, base: Path) -> list[Step]:
+def stack_parts(e: dict, cat: dict) -> tuple[list[str], list[str]]:
+    """(all, own): the stack's parts to install for this entry: what it requires first, then its own (an entry's `stack` may name several, comma separated)."""
+    own = [x for x in e["stack"].split(",") if x]
+    allp: list[str] = []
+    for r in e.get("requires", []):
+        if r in cat and cat[r].get("stack"):
+            allp += [x for x in cat[r]["stack"].split(",") if x]
+    allp += own
+    return list(dict.fromkeys(allp)), own
+
+
+def plan_stack(e: dict, what: str, base: Path, cat: Optional[dict] = None) -> list[Step]:
     script = stack_script(base)
     if not script:
         raise ManageError("install-stack.pl was not found (it is in the install/ folder of flexitools-core)")
     if what == "check":
         return [Step("check the stack", ["perl", str(script.with_name("check-stack.pl"))], fatal=False)]
-    return [Step(f"{what} {e['name']} with the stack installer", ["perl", str(script), "--only", e["stack"], *(["--force", e["stack"]] if what == "install" else [])])]
+    allp, own = stack_parts(e, cat or {e["name"]: e})
+    extra = f" (with {', '.join(r for r in e.get('requires', []))}, where they are missing or changed)" if e.get("requires") else ""
+    return [Step(f"{what} {e['name']} with the stack installer{extra}", ["perl", str(script), "--only", ",".join(allp), *(["--force", ",".join(own)] if what == "install" else [])])]
 
 
 def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict) -> list[Step]:
