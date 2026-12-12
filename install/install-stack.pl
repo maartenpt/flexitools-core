@@ -57,6 +57,9 @@
 #   --prefix DIR          binaries and libraries (default /usr/local)
 #   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,flexitools,xmlindexer,xmltokenizer,geomap
 #   --skip LIST           components to leave out
+#   --dev LIST            put these components on the development line whatever the channel is: `dev` where the repository has one, else `main`
+#                         (a checkout on a branch of its own stays on it). Added to the ones kept from earlier runs; --dev '' forgets them all.
+#                         The names are the checkouts (flexicorp, pando, fqs, flexencoder, flexitools, xmlindexer, xmltokenizer, geomap; pages = flexicorp)
 #   --channel stable|edge which versions to install, kept for later runs (and --cron):
 #                         stable   released versions: `main` in a repository with the dev/main
 #                                  split (main = released, dev = development; dev/BRANCH-
@@ -161,7 +164,7 @@ my %o = (
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script
 GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'modules=s', 'web-user=s', 'git-folder=s', 'channel=s', 'edge-branch=s',
-	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'xmltokenizer-repo=s', 'xmltokenizer-ref=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
+	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'dev:s', 'xmltokenizer-repo=s', 'xmltokenizer-ref=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
 	'manatee-src=s', 'portal=s', 'no-pull', 'no-deps', 'fqs-admin=s', 'no-check', 'no-frontends', 'force:s', 'cron', 'auto-update:s', 'no-auto-update', 'help|h' ) or exit 2;
 my $CRON = $o{cron} ? 1 : 0;
 $o{q} = 1 if $CRON;
@@ -512,6 +515,17 @@ my $CHANNEL = $o{channel} // $KEPT{channel} // ( -f $MANIFEST ? 'edge' : 'stable
 fail("--channel is stable or edge, not '$CHANNEL'") unless $CHANNEL =~ /^(?:stable|edge)$/;
 my $CHANNEL_WHY = defined $o{channel} ? '--channel' : defined $KEPT{channel} ? "kept in $CHANNEL_FILE"
 	: -f $MANIFEST ? 'an installation from before channels: it keeps following the branches' : 'a first install';
+my %DEV = map { $_ => 1 } grep { $_ ne '' } split /,/, $KEPT{dev} // '';    # components on the development line whatever the channel is (kept)
+if ( defined $o{dev} ) {
+	%DEV = () if $o{dev} eq '';
+	for my $c ( grep { $_ ne '' } split /[,\s]+/, $o{dev} ) {
+		$c = 'flexicorp' if $c eq 'pages';
+		$c = 'flexitools' if $c eq 'flexitools-core';
+		fail("--dev: '$c' is not a component with a checkout (flexicorp, pando, fqs, flexencoder, flexitools, xmlindexer, xmltokenizer, geomap)")
+			unless grep { $_ eq $c } qw(flexicorp pando fqs flexencoder flexitools xmlindexer xmltokenizer geomap);
+		$DEV{$c} = 1;
+	}
+}
 my %REF;    # component => the branch, tag or commit asked for ('' = what its channel says)
 for my $c (qw(flexicorp pando fqs flexencoder flexitools xmlindexer xmltokenizer geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
 # the branch edge follows: named, not "the remote's default", which may be `stable`. Not given:
@@ -523,6 +537,7 @@ fail("--edge-branch '$EDGE_BRANCH' is not a branch name") unless $EDGE_BRANCH eq
 	if ( open my $cf, '>', $CHANNEL_FILE ) {
 		print $cf "channel=$CHANNEL\n";
 		print $cf "edge-branch=$EDGE_BRANCH\n" if $EDGE_BRANCH ne '';
+		print $cf "dev=" . join( ',', sort keys %DEV ) . "\n" if %DEV;
 		print $cf "$_-ref=$REF{$_}\n" for grep { $REF{$_} ne '' } sort keys %REF;
 		close $cf;
 	}
@@ -837,7 +852,7 @@ sub ref_for {
 		return $b if $b ne '' && $b ne 'stable';
 		warn_("$c: its repository has no branch $eb: left as it is (" . describe($dir) . ")");
 		return undef;
-	} if $CHANNEL eq 'edge';
+	} if $CHANNEL eq 'edge' || $DEV{$c};
 	return sub {
 		my $dir = shift;
 		# a checkout on a branch of its own (dev, or any other that is not a release branch) was put there on purpose: it stays and is pulled,
@@ -857,7 +872,8 @@ sub ref_for {
 step('Sources');
 say_("  git folder: $GIT  ($GIT_WHY)\n");
 say_( "  channel: $CHANNEL  ($CHANNEL_WHY)" . ( $CHANNEL eq 'edge' ? ", following " . ( $EDGE_BRANCH ne '' ? $EDGE_BRANCH : 'dev where a repository has it, else main' ) : '' )
-	. join( '', map { "; $_ at $REF{$_}" } grep { $REF{$_} ne '' } sort keys %REF ) . "\n" );
+	. join( '', map { "; $_ at $REF{$_}" } grep { $REF{$_} ne '' } sort keys %REF )
+	. ( %DEV ? "; on the development line: " . join( ', ', sort keys %DEV ) : '' ) . "\n" );
 say_("    (--channel stable installs the released versions instead)\n") if $CHANNEL eq 'edge' && !defined $o{channel} && !defined $KEPT{channel};
 if ( $PREV_GIT && $PREV_GIT ne $GIT ) {
 	warn_( "the previous run built from $PREV_GIT, this one builds from $GIT: from now on the installed binaries come from $GIT"

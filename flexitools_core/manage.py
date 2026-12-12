@@ -172,15 +172,15 @@ def stack_script(base: Path) -> Optional[Path]:
     return None
 
 
-def plan(name: str, what: str, *, gitdir: str = "", venv: str = "", shared: str = "", modules: str = "") -> list[Step]:
+def plan(name: str, what: str, *, gitdir: str = "", venv: str = "", shared: str = "", modules: str = "", dev: bool = False) -> list[Step]:
     cat = catalog()
     if name not in cat:
         raise ManageError(f"unknown component {name!r} (known: {', '.join(sorted(cat))})")
     e = cat[name]
     base = git_folder(gitdir)
     if e.get("stack"):
-        return plan_stack(e, what, base, cat)
-    return plan_generic(e, what, base, venv, shared, modules, cat)
+        return plan_stack(e, what, base, cat, dev)
+    return plan_generic(e, what, base, venv, shared, modules, cat, dev)
 
 
 def stack_parts(e: dict, cat: dict) -> tuple[list[str], list[str]]:
@@ -194,7 +194,7 @@ def stack_parts(e: dict, cat: dict) -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(allp)), own
 
 
-def plan_stack(e: dict, what: str, base: Path, cat: Optional[dict] = None) -> list[Step]:
+def plan_stack(e: dict, what: str, base: Path, cat: Optional[dict] = None, dev: bool = False) -> list[Step]:
     script = stack_script(base)
     if not script:
         raise ManageError("install-stack.pl was not found (it is in the install/ folder of flexitools-core)")
@@ -202,17 +202,17 @@ def plan_stack(e: dict, what: str, base: Path, cat: Optional[dict] = None) -> li
         return [Step("check the stack", ["perl", str(script.with_name("check-stack.pl"))], fatal=False)]
     allp, own = stack_parts(e, cat or {e["name"]: e})
     extra = f" (with {', '.join(r for r in e.get('requires', []))}, where they are missing or changed)" if e.get("requires") else ""
-    return [Step(f"{what} {e['name']} with the stack installer{extra}", ["perl", str(script), "--only", ",".join(allp), *(["--force", ",".join(own)] if what == "install" else [])])]
+    return [Step(f"{what} {e['name']} with the stack installer{extra}", ["perl", str(script), "--only", ",".join(allp), *(["--force", ",".join(own)] if what == "install" else []), *(["--dev", ",".join(own)] if dev else [])])]
 
 
-def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict) -> list[Step]:
+def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict, dev: bool = False) -> list[Step]:
     name = e["name"]
     d = base / e["checkout"]
     st = checkout_state(d, e)
     steps: list[Step] = []
     root = os.geteuid() == 0
     if what != "check":
-        steps += source_steps(e, what, d, st, base, root)
+        steps += source_steps(e, what, d, st, base, root, dev)
         if e.get("command"):
             steps += python_steps(e, d, base, venv, shared, cat, root)
         if e.get("selfinstall"):
@@ -223,11 +223,26 @@ def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules
     return steps
 
 
-def source_steps(e: dict, what: str, d: Path, st: dict, base: Path, root: bool) -> list[Step]:
+def remote_has_dev(url: str) -> bool:
+    code, out = git(["ls-remote", "--heads", url, "dev"])
+    return code == 0 and out != ""
+
+
+def dev_branch(d: Path) -> str:
+    """The development line of a checkout's repository: `dev` where it has one, else its default branch (main)."""
+    if git(["rev-parse", "--verify", "-q", "origin/dev"], d)[0] == 0:
+        return "dev"
+    code, ref = git(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], d)
+    return ref.split("/", 1)[1] if code == 0 and "/" in ref else "main"
+
+
+def source_steps(e: dict, what: str, d: Path, st: dict, base: Path, root: bool, dev: bool = False) -> list[Step]:
     if not st["exists"]:
         if what == "update":
             raise ManageError(f"{e['name']} is not installed here (no checkout at {d}): use install")
         steps = [Step(f"clone {e['url']}", ["git", "clone", "-q", e["url"], str(d)])]
+        if dev and remote_has_dev(e["url"]):                  # the development line: the repository's own `dev` (a repository without one develops on main, which is what is cloned)
+            steps.append(Step("check out dev", ["git", "-C", str(d), "checkout", "-q", "dev"]))
         if root and base.exists():
             owner = owner_of(base)
             if owner != "root":
@@ -235,11 +250,20 @@ def source_steps(e: dict, what: str, d: Path, st: dict, base: Path, root: bool) 
         return steps
     if not st["origin_ok"]:
         raise ManageError(f"the checkout {d} does not come from the known repository ({e['repo']}): left alone")
+    if dev and st["dirty"]:
+        raise ManageError(f"the checkout {d} has local changes: left alone")
+    who = owner_of(d) if root else ""
+    if dev:                                                   # the development line, whatever the checkout was on: dev (else main); a branch of its own stays
+        git(["fetch", "-q", "origin"], d)
+        target = dev_branch(d)
+        if st["branch"] and st["branch"] not in ("main", "master", "stable", target):       # main, master and stable are not "of its own": they move with the development line
+            return [] if what == "install" else [Step(f"pull {st['branch']} (a branch of its own: fast-forward only)", ["git", "pull", "-q", "--ff-only", "origin", st["branch"]], user=who, cwd=d)]
+        steps = [] if st["branch"] == target else [Step(f"check out {target} (the development line)", ["git", "checkout", "-q", target], user=who, cwd=d)]
+        return steps + [Step(f"pull {target} (fast-forward only)", ["git", "pull", "-q", "--ff-only", "origin", target], user=who, cwd=d)]
     if what == "install" or not st["exists"]:
         return []
     if st["dirty"]:
         raise ManageError(f"the checkout {d} has local changes: left alone")
-    who = owner_of(d) if root else ""
     target = follow_target(d, st)
     git(["fetch", "-q", "origin"], d)
     if git(["merge-base", "--is-ancestor", "HEAD", target], d)[0] != 0:

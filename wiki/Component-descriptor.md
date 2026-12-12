@@ -60,6 +60,18 @@ catalog entry has (`command`, `probe`, `installer`/`manifest`). `flexitools info
 the layer of its TEITOK pages), its checkout (branch or release, origin, local changes), and the commands that install, update and check it. An entry that is only TEITOK pages (geomap, lexistore,
 parallel-worlds, once their repositories are public) is installed, updated and checked by the same commands.
 
+## The command: `flexitools install|update|check NAME`
+
+Clones the known repository into the git folder, installs the Python package (editable, into TEITOK's environment), makes the plain command, installs the TEITOK pages with the repository's own installer
+and checks; the components built from source (`stack` in the catalog) are handed to `install-stack.pl`, with what they `require` (flexicorp: flexencoder, pando, fqs, installed where missing or changed).
+`--dry-run` prints the steps and stops.
+
+* **It brings itself up to date first.** `install` and `update` pull the flexitools-core checkout (fast-forward, as its owner) and, when its code or catalog differs from what is running, reinstall it and run the
+  same command again from the new copy (`FLEXITOOLS_NO_SELF_UPDATE=1` turns that off). A command installed before this existed has to be refreshed once by hand (`sh install.sh .` in the checkout).
+* **`--dev` installs or updates from the development line:** `dev` where the repository has one, else `main`. For a stack component it is handed to `install-stack.pl --dev` (kept for later runs, for the entry's own
+  parts only); for the others the checkout is put on that branch (a branch of its own stays). Nothing has to be moved to `stable` before a server can use it.
+* **The release rule** (also the installer's stable channel and the admin page's): a detached checkout follows `main` where the repository has the dev/main split, else its `stable` branch, else its default branch.
+
 ## The page for the project's administrators: `action=flexitools`
 
 One page with two functions, for the administrators of the project (an ordinary project administrator, who uses the tools for a corpus):

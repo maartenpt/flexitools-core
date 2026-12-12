@@ -66,6 +66,10 @@ runs and the nightly `--cron` run stay on it. An installation from before channe
 stays on `edge` until told otherwise. `--pando-ref REF` (and `--flexicorp-ref`, `--fqs-ref`,
 `--flexencoder-ref`) puts one component on a branch, tag or commit in either channel, e.g. the
 newest pando on an otherwise stable stack; it is kept too, and `--pando-ref ''` clears it.
+`--dev LIST` puts single components on the development line whatever the channel is: `dev` where the repository has one, else `main`
+(a checkout on a branch of its own stays on it). It is kept like the refs, added to the earlier ones, and `--dev ''` forgets them all; the names are the checkouts
+(flexicorp, pando, fqs, flexencoder, flexitools, xmlindexer, xmltokenizer, geomap; `pages` is flexicorp). So nothing has to be moved to `stable` before a server can use it:
+`sudo flexitools install flexicorp --dev` (or `perl install-stack.pl --only flexicorp,pages --dev flexicorp`) installs flexicorp from `main` and keeps it there, while the rest of the stack stays on its channel.
 `--edge-branch NAME` is kept the same way (`--edge-branch ''` goes back to the default).
 
 The ecosystem is moving to `main` = released, `dev` = development (flexitools
