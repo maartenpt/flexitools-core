@@ -351,7 +351,7 @@ def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict
     v = venv_for(e["name"], venv, shared)
     py = str(v / "bin" / "python")
     who = owner_of(v) if root else ""
-    steps = []
+    steps = ownership_steps(v, who, root)                      # an environment that was ever touched with sudo pip has root-owned files: its owner could not install into it
     has_base = subprocess.run([py, "-c", "import flexitools_core"], capture_output=True).returncode == 0
     core = base / cat["flexitools"]["checkout"]
     if not has_base:
@@ -410,6 +410,12 @@ def argv_of(s: Step) -> list:
     return s.argv
 
 
+def step_cwd(s: Step) -> Optional[Path]:
+    """Where a step runs: its own folder, else `/` for a step run as another user (it keeps the folder the command was started in, and that may be one the other user cannot
+    even look at: a home folder: then pip fails on the first relative entry of sys.path with `Permission denied: '__editable__…'`)."""
+    return s.cwd or (Path("/") if s.user else None)
+
+
 def run(steps: list[Step], dry: bool = False, out: Callable[[str], None] = print) -> int:
     for i, s in enumerate(steps, 1):
         shown = " ".join(argv_of(s)) if s.argv else "(in this process)"
@@ -424,7 +430,7 @@ def run(steps: list[Step], dry: bool = False, out: Callable[[str], None] = print
                 if s.fatal:
                     return 1
             continue
-        r = subprocess.run(argv_of(s), cwd=s.cwd, capture_output=s.quiet, text=True)
+        r = subprocess.run(argv_of(s), cwd=step_cwd(s), capture_output=s.quiet, text=True)
         code = r.returncode
         if code != 0:
             if s.quiet:
