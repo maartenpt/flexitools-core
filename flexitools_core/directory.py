@@ -32,6 +32,7 @@ class Tool:
     on_path: Optional[str] = None            # where its command is found
     registered: bool = False                 # it registers itself (entry point)
     info: dict = field(default_factory=dict)
+    kind: list = field(default_factory=list)  # what it is: "Python tool", "program", "TEITOK pages", "TEITOK"
 
 
 def known() -> list[dict]:
@@ -105,14 +106,95 @@ def tools() -> list[Tool]:
                 t.version = ver[-1] if ver else None
             except Exception:
                 pass
-    missing = [t.name for t in out.values() if not t.installed]
-    for v in venv_candidates() if missing else []:        # the tools live in the environments TEITOK runs them from, not in the one this command is in
+    # the tools live in the environments TEITOK runs them from, not in the one this command is in: look there for what is not found, and for the version of what was
+    # only found by its command (a command that has no --version says nothing)
+    missing = [t.name for t in out.values() if not t.installed or (t.info.get("elsewhere") and not t.version)]
+    for v in venv_candidates() if missing else []:
         for name, ver in _versions_in(v, missing).items():
             t = out[name]
-            if not t.installed:
-                t.installed, t.version, t.info = True, ver, {"elsewhere": True, "venv": str(v)}
-        missing = [n for n in missing if not out[n].installed]
+            if not t.installed or not t.version:
+                t.installed, t.version, t.info = True, ver, {**t.info, "elsewhere": True, "venv": str(v)}
+        missing = [n for n in missing if not out[n].installed or not out[n].version]
     return sorted(out.values(), key=lambda t: (not t.installed, t.name))
+
+
+def catalog_entries() -> list[dict]:
+    """Every entry of the catalog, tools and components alike (the command does not care which it is)."""
+    d = json.loads(resources.files("flexitools_core").joinpath("tools.json").read_text(encoding="utf-8"))
+    return list(d.get("tools", [])) + list(d.get("components", []))
+
+
+def kind_of(e: dict) -> list[str]:
+    """What an entry is, from what the catalog says it has: a Python tool (a command in an environment), a program (built, on the PATH), TEITOK pages, TEITOK itself."""
+    k = []
+    if e.get("command"):
+        k.append("Python tool")
+    if e.get("probe"):
+        k.append("program")
+    if e.get("installer") or e.get("manifest"):
+        k.append("TEITOK pages")
+    if e.get("root") == "ttroot":
+        k = ["TEITOK"]
+    return k or ["component"]
+
+
+def _program(t: Tool, c: dict) -> None:
+    """Installed when the first program of the entry is where TEITOK looks for it (the PATH, else /usr/local/bin, where the stack installer puts them) and answers;
+    the version is what the first program that has a version command prints. The others (pando-index) are what the admin page checks."""
+    paths = [shutil.which(x["name"]) or (f"/usr/local/bin/{x['name']}" if os.access(f"/usr/local/bin/{x['name']}", os.X_OK) else None) for x in c["probe"]]
+    if not paths[0]:
+        return
+    t.installed, t.on_path = True, paths[0]
+    for x, path in zip(c["probe"], paths):
+        if path and x.get("args", "").strip() and not t.version:
+            try:
+                line = subprocess.run([path, *x["args"].split()], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout.strip().splitlines()
+            except (OSError, subprocess.TimeoutExpired):
+                line = []
+            w = line[0].split() if line else []
+            t.version = (w[1] if len(w) > 1 and w[0] == x["name"] else (w[0] if w else None))
+
+
+def pages_manifest(name: str) -> Optional[dict]:
+    """The installer's manifest of the TEITOK pages of an entry (Resources/NAME.json of the modules, shared or group layer): {version, commit, layer, folder} or None."""
+    from . import manage
+    for layer, var in (("modules", "TT_MODULES"), ("shared", "TT_SHARED"), ("group", "TT_GROUP")):
+        d = manage.teitok_var(var)
+        f = Path(d) / "Resources" / f"{name}.json" if d else None
+        if f and f.is_file():
+            try:
+                m = json.loads(f.read_text(encoding="utf-8"))
+                return {"version": m.get("version", ""), "commit": (m.get("commit") or "")[:7], "layer": layer, "folder": d}
+            except (OSError, ValueError):
+                continue
+    return None
+
+
+def entries() -> list[Tool]:
+    """The whole family as one list, whatever each is: the Python tools (found in their environments), the programs, and the ones that are only TEITOK pages.
+    An entry is installed when the thing it mainly is can be found; its TEITOK pages, when it has some, are in `info['pages']`."""
+    from . import manage
+    py = {t.name: t for t in tools()}
+    out = []
+    for e in catalog_entries():
+        t = py.get(e["name"]) or Tool(e["name"], e.get("task", ""), e.get("does", ""), (e.get("probe") or [{}])[0].get("name", ""), e.get("repo", ""))
+        t.kind = kind_of(e)
+        if e.get("probe"):
+            _program(t, e)
+        if e.get("manifest"):
+            m = pages_manifest(e["manifest"])
+            if m:
+                t.info["pages"] = m
+                if not t.installed and "Python tool" not in t.kind and not e.get("probe"):
+                    t.installed, t.version = True, m["version"] or m["commit"] or None
+        if e.get("root") == "ttroot":
+            root = manage.teitok_var("TT_ROOT")
+            if root and (Path(root) / ".git").exists():
+                t.installed, t.version = True, manage.git(["describe", "--tags", "--always"], Path(root))[1]
+        out.append(t)
+    known_names = {e["name"] for e in catalog_entries()}
+    out += [t for n, t in py.items() if n not in known_names]       # a tool that registered itself without being in the catalog
+    return sorted(out, key=lambda t: (not t.installed, t.name))
 
 
 def smoke(cmd: str, timeout: int = 60) -> Optional[str]:

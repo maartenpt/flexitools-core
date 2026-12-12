@@ -43,6 +43,7 @@ class Step:
     user: str = ""                                 # run as this user (only when we are root)
     cwd: Optional[Path] = None
     fatal: bool = True                             # a failing step stops the rest
+    quiet: bool = False                            # show what it printed only when it fails
 
 
 # ---------------------------------------------------------------- the catalog
@@ -261,7 +262,7 @@ def check_steps(e: dict, venv: str, shared: str, modules: str) -> list[Step]:
     try:
         if e.get("command"):
             v = venv_for(e["name"], venv, shared)
-            steps.append(Step(f"{e['command']} answers", [str(v / "bin" / "python"), "-m", e["command"], "--version"], fatal=False))
+            steps.append(Step(f"{e['command']} answers", [str(v / "bin" / "python"), "-m", e["command"], "--help"], fatal=False, quiet=True))
         flag, folder = layer(shared, modules)
         php = Path(folder) / "Sources" / "flexitools-doctor.php"
         if not php.is_file():
@@ -295,8 +296,11 @@ def run(steps: list[Step], dry: bool = False, out: Callable[[str], None] = print
                 if s.fatal:
                     return 1
             continue
-        code = subprocess.run(argv_of(s), cwd=s.cwd).returncode
+        r = subprocess.run(argv_of(s), cwd=s.cwd, capture_output=s.quiet, text=True)
+        code = r.returncode
         if code != 0:
+            if s.quiet:
+                out("      " + "\n      ".join(((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-4:]))
             out(f"      !! exit {code}" + ("" if s.fatal else " (continuing)"))
             if s.fatal:
                 return code

@@ -43,7 +43,7 @@ install the Python package into the environment, make the plain command, install
 when the repositories are the same in these respects, so this is the convention (the catalog entry in `tools.json` names what a repository has):
 
 1. **Repository:** `repo` is `owner/name` on GitHub or GitLab, in the catalog. The address is built from that, never taken from the command line.
-2. **A Python tool** installs with `pip install -e .` (editable: a `git pull` is an update), has a module that runs as `python -m COMMAND`, answers `--version`, and has
+2. **A Python tool** installs with `pip install -e .` (editable: a `git pull` is an update), has a module that runs as `python -m COMMAND` and answers `--help` (its version is its distribution's: `pip install -e .` again refreshes it), and has
    flexitools-core as its one dependency that is not on PyPI (the command installs that first, from its checkout). `command` in the catalog is COMMAND.
 3. **TEITOK pages** are in a flat `teitok_modules/`, installed by `teitok_modules/install-NAME.pl` (`installer` in the catalog) which takes `--shared DIR` or `--modules DIR`,
    `--user USER`, `--keep-old` and `--dry-run`, and writes the manifest `Resources/NAME-teitok.json` (`manifest` in the catalog); the descriptor `flexitools.json` says how to check it.
@@ -54,6 +54,11 @@ Where a repository differs today, the catalog carries the difference so that not
 installer names `install-teitok-modules.pl` (flexipipe), `install-teitok-ui.pl` (flexicorp), `install-lex.pl` (lexistore) instead of `install-NAME.pl`; manifest names
 `flexipipe-teitok-modules`, `flexalign-teitok-modules`, `xmlindexer-teitok-modules`, `parallel-worlds-modules`, `flexicorp-teitok-ui`, `geomap`, `lex-teitok` instead of `NAME-teitok`
 (a renamed manifest is read under both names for one release). flexiconv and xmltokenizer have no TEITOK pages yet (flexiconv: see its `dev/REPO-TODO.md`).
+
+`flexitools list` shows the whole catalog as one list and does not care what an entry is: the *kind* column says it (Python tool, program, TEITOK pages, or a mix), derived from what the
+catalog entry has (`command`, `probe`, `installer`/`manifest`). `flexitools info NAME` gives everything about one entry: what it is, whether and where it is here (environment, program path or
+the layer of its TEITOK pages), its checkout (branch or release, origin, local changes), and the commands that install, update and check it. An entry that is only TEITOK pages (geomap, lexistore,
+parallel-worlds, once their repositories are public) is installed, updated and checked by the same commands.
 
 ## The command-line check
 

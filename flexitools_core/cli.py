@@ -26,6 +26,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("list", help="the tools of the family, which are installed here, their versions")
     p.add_argument("--json", action="store_true")
     p.add_argument("--all", action="store_true", help="also the tools that are not installed")
+    p = sub.add_parser("info", help="everything about one component: what it is, where it is, its checkout, its TEITOK pages, how to install and update it")
+    p.add_argument("name")
     p = sub.add_parser("doctor", help="what is wrong: commands not on the PATH, commands that do not start (wrong environment, missing module), tools that do not register themselves")
     p.add_argument("--no-run", action="store_true", help="do not start the commands (--help), only look")
     p = sub.add_parser("settings", help="where each tool's command is, which Python it runs, and the variables that change that")
@@ -43,7 +45,7 @@ def main(argv=None) -> int:
     where(p)
     a = ap.parse_args(argv)
     if a.cmd == "list":
-        ts = directory.tools()
+        ts = directory.entries()
         if a.json:
             print(json.dumps([t.__dict__ for t in ts], ensure_ascii=False, indent=1))
             return 0
@@ -52,10 +54,13 @@ def main(argv=None) -> int:
                 continue
             state = f"{t.version or '?'}" if t.installed else "not installed"
             where_ = (t.on_path or (f"in {t.info['venv']} (no command on the PATH)" if t.info.get("venv") else "(not on the PATH)")) if t.installed else ""
-            print(f"{t.name:12} {t.task:10} {state:14} {where_:50} {t.does if a.all or not t.installed else ''}")
+            print(f"{t.name:13} {' + '.join(t.kind):26} {state:14} {where_:50} {t.does if a.all or not t.installed else ''}")
         if not a.all:
             print("\n(--all: the tools that are not installed here too)")
         return 0
+    if a.cmd == "info":
+        from . import describe
+        return describe.show(a.name)
     if a.cmd == "doctor":
         bad = 0
         for name, st, what in directory.doctor(run=not a.no_run):
