@@ -17,6 +17,71 @@
 		}
 		function fx_csrf_ok ( $t ) { return session_status() == PHP_SESSION_ACTIVE && !empty($_SESSION['fx_csrf']) && is_string($t) && hash_equals($_SESSION['fx_csrf'], $t); }
 
+		# Run one command in DIR (no shell, a fixed environment, a time limit): array(exit code, its output)
+		function fx_run_step ( $cmd, $cwd, $seconds ) {
+			$env = array("PATH" => getenv("PATH") ?: "/usr/bin:/bin", "HOME" => sys_get_temp_dir(), "GIT_TERMINAL_PROMPT" => "0", "LC_ALL" => "C");
+			$p = @proc_open($cmd, array(1 => array("pipe", "w"), 2 => array("pipe", "w")), $pipes, $cwd, $env);
+			if ( !is_resource($p) ) return array(-1, "cannot be run");
+			stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
+			$out = ""; $start = microtime(true); $code = -1;
+			while ( true ) {
+				$st = proc_get_status($p);
+				$out .= stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+				if ( !$st['running'] ) { $code = $st['exitcode']; break; };
+				if ( microtime(true) - $start > $seconds ) { proc_terminate($p, 9); $out .= "\n(stopped after $seconds seconds)"; break; };
+				usleep(50000);
+			};
+			$out .= stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+			proc_close($p);
+			return array($code, trim($out));
+		}
+
+		# Where a first installation puts the files: array(flag, folder): the modules layer when there is one the web server can write, else the shared project
+		function fx_install_target () {
+			$layers = fx_layers();
+			foreach ( array("modules", "shared") as $l ) if ( isset($layers[$l]) && $layers[$l] != "." && is_dir($layers[$l]) && is_writable($layers[$l]) ) return array($l == "modules" ? "--modules" : "--shared", $layers[$l]);
+			return null;
+		}
+
+		# Whether the page may install the component for the first time, and why not: array(true, "", mode) or array(false, reason). Mode: "clone" (fetch the repository
+		# into the git folder, then run its installer) or "installer" (there already is a checkout of the known repository: only run its installer). ROW is fx_overview_row()'s
+		function fx_install_eligible ( $e, $row, $gitfolder ) {
+			if ( ( $e['install'] ?? "" ) !== "user" ) return array(false, "this component is installed from the command line");
+			if ( empty($e['installer']) || !preg_match('#^[A-Za-z0-9_./-]+\.pl$#', $e['installer']) || strpos($e['installer'], "..") !== false ) return array(false, "no installer is known for it");
+			if ( !empty($row['installed']) ) return array(false, "it is installed already");
+			if ( !fx_install_target() ) return array(false, "the web server cannot write to the modules layer or the shared project");
+			$co = $row['checkout'] ?? null;
+			if ( $co ) {
+				if ( $co['error'] !== "" ) return array(false, $co['error']);
+				if ( !fx_remote_matches($co['origin'], $e) ) return array(false, "the checkout's origin is not the known repository");
+				if ( !is_file($co['dir'] . "/" . $e['installer']) ) return array(false, "the checkout has no " . $e['installer']);
+				return array(true, "", "installer");
+			};
+			if ( $gitfolder === "" || !is_dir($gitfolder) || !is_writable($gitfolder) ) return array(false, "the web server cannot write to the git folder");
+			if ( file_exists("$gitfolder/" . $e['checkout']) ) return array(false, "$gitfolder/" . $e['checkout'] . " exists but is not a checkout of the repository");
+			return array(true, "", "clone");
+		}
+
+		# Do it: clone the known repository (its default branch) when MODE says so, then run the installer; the steps and a log as in fx_update_apply. array(ok, steps[])
+		function fx_install_apply ( $e, $gitfolder, $mode, $flag, $target, $log ) {
+			$steps = array(); $ok = true; $dir = "$gitfolder/" . $e['checkout'];
+			if ( $mode == "clone" ) {
+				list($code, $out) = fx_run_step(array("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "clone", "-q", $e['url'], $dir), $gitfolder, 300);
+				$steps[] = array("git clone " . $e['url'], $code, $out); if ( $code !== 0 ) $ok = false;
+				if ( $ok && !is_file("$dir/" . $e['installer']) ) { $steps[] = array("check", 1, "the repository has no " . $e['installer']); $ok = false; };
+			};
+			if ( $ok ) {
+				list($code, $out) = fx_run_step(array("perl", $e['installer'], $flag, $target, "--keep-old"), $dir, 180);
+				$steps[] = array("perl " . $e['installer'] . " $flag " . basename($target) . " --keep-old", $code, $out); if ( $code !== 0 ) $ok = false;
+			};
+			if ( $log !== "" ) {
+				$text = "# " . date("c") . "  first installation of " . $e['name'] . " ($mode)\n";
+				foreach ( $steps as $st ) $text .= "\n$ " . $st[0] . "\n(exit " . $st[1] . ")\n" . $st[2] . "\n";
+				@file_put_contents($log, $text, FILE_APPEND);
+			};
+			return array($ok, $steps);
+		}
+
 		# Where the component's files are installed: array(flag, folder) for its installer (--modules or --shared), or null when it is not installed in any layer
 		function fx_update_target ( $e ) {
 			$inst = fx_installed($e);
@@ -44,7 +109,7 @@
 			if ( !is_writable($co['dir']) || !is_writable($co['dir'] . "/.git") ) return array(false, "the web server cannot write to the checkout");
 			if ( !is_file($co['dir'] . "/" . $e['installer']) ) return array(false, "the checkout has no " . $e['installer']);
 			$t = fx_update_target($e);
-			if ( !$t ) return array(false, "it is not installed here yet: the first installation needs the command line");
+			if ( !$t ) return array(false, "it is not installed here yet");
 			if ( !is_writable($t[1]) ) return array(false, "the web server cannot write to " . $t[1]);
 			return array(true, "", $branch);
 		}
@@ -69,21 +134,8 @@
 			$steps = array(); $ok = true;
 			list($before) = array(fx_git(array("rev-parse", "HEAD"), $dir)[1]);
 			$run = function ( $title, $cmd, $seconds ) use ( &$steps, &$ok, $dir ) {
-				$env = array("PATH" => getenv("PATH") ?: "/usr/bin:/bin", "HOME" => sys_get_temp_dir(), "GIT_TERMINAL_PROMPT" => "0", "LC_ALL" => "C");
-				$p = @proc_open($cmd, array(1 => array("pipe", "w"), 2 => array("pipe", "w")), $pipes, $dir, $env);
-				if ( !is_resource($p) ) { $steps[] = array($title, -1, "cannot be run"); $ok = false; return; };
-				stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
-				$out = ""; $start = microtime(true); $code = -1;
-				while ( true ) {
-					$st = proc_get_status($p);
-					$out .= stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-					if ( !$st['running'] ) { $code = $st['exitcode']; break; };
-					if ( microtime(true) - $start > $seconds ) { proc_terminate($p, 9); $out .= "\n(stopped after $seconds seconds)"; break; };
-					usleep(50000);
-				};
-				$out .= stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-				proc_close($p);
-				$steps[] = array($title, $code, trim($out));
+				list($code, $out) = fx_run_step($cmd, $dir, $seconds);
+				$steps[] = array($title, $code, $out);
 				if ( $code !== 0 ) $ok = false;
 			};
 			$run("git pull --ff-only origin $branch", array("git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "pull", "--ff-only", "origin", $branch), 120);

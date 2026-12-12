@@ -55,6 +55,34 @@
 		return;
 	};
 
+	# Installing one component for the first time: what will happen first, then (a POST with this session's token) the installation itself
+	if ( ( $_GET['act'] ?? "" ) == "install" ) {
+		$cat = fx_catalog(); $iname = (string)( $_GET['name'] ?? "" );
+		if ( !isset($cat[$iname]) ) fatal("Unknown component");
+		$ie = $cat[$iname]; $igf = fx_git_folder();
+		$irow = fx_overview_row($ie, $igf, false);
+		list($iok, $iwhy, $imode) = array_pad(fx_install_eligible($ie, $irow, $igf), 3, "");
+		$iback = "<p><a href='index.php?action=flexitools-admin'>back to the components</a></p>";
+		if ( !$iok ) { $maintext .= "<h1>Install " . $h($iname) . "</h1><p>This page cannot install it: " . $h($iwhy) . ".</p>$iback"; return; };
+		list($iflag, $idir) = fx_install_target();
+		if ( $_SERVER['REQUEST_METHOD'] == "POST" ) {
+			if ( !fx_csrf_ok($_POST['token'] ?? "" ) ) fatal("The form was not accepted (it does not belong to this session). Open the install page again.");
+			if ( !is_dir("log") ) @mkdir("log");
+			$ilog = is_dir("log") && is_writable("log") ? "log/flexitools-update-" . date("Ymd") . ".log" : "";
+			list($ires, $isteps) = fx_install_apply($ie, $igf, $imode, $iflag, $idir, $ilog);
+			$maintext .= "<h1>Install " . $h($iname) . ": " . ( $ires ? "done" : "failed" ) . "</h1>";
+			foreach ( $isteps as $st ) $maintext .= "<h2>" . $h($st[0]) . " " . $badge($st[1] === 0 ? "ok" : "bad") . "</h2><pre>" . $h($st[2]) . "</pre>";
+			$maintext .= ( $ilog !== "" ? "<p><small>Logged in <code>" . $h($ilog) . "</code> of the shared project.</small></p>" : "" ) . ( $ires ? "<p>It is now listed above with its checks.</p>" : "<p>The installation stopped at the step that failed.</p>" ) . $iback;
+			return;
+		};
+		$maintext .= "<h1>Install " . $h($iname) . "</h1><p>" . $h($ie['does'] ?? "") . "</p><p>Repository: <b>" . $h($ie['repo']) . "</b> (" . $h($ie['host']) . ").</p>"
+			. ( !empty($ie['note']) ? "<p><i>" . $h($ie['note']) . "</i></p>" : "" )
+			. "<form method='post' action='index.php?action=flexitools-admin&act=install&name=" . $h($iname) . "'><input type='hidden' name='token' value='" . $h(fx_csrf_token()) . "'>
+			<p>It will " . ( $imode == "clone" ? "fetch the repository into <code>" . $h($igf . "/" . $ie['checkout']) . "</code> and " : "use the checkout <code>" . $h($irow['checkout']['dir']) . "</code> and " ) . "run its installer, as the web server's user, into <code>" . $h($idir) . "</code>.</p>
+			<button type='submit'>Install now</button> &nbsp; <a href='index.php?action=flexitools-admin'>cancel</a></form>";
+		return;
+	};
+
 	$count = array("ok" => 0, "warn" => 0, "bad" => 0);
 	$rows = ""; $detail = "";
 	foreach ( $status as $name => $o ) {
@@ -83,7 +111,8 @@
 		$link = isset($status[$name]) ? "<a href='#fx-$name'>" . $h($name) . "</a>" : $h($name);
 		list($canup) = ( $r['needs'] ?? "" ) !== "" ? fx_update_eligible($e, $r) : array(false);
 		$how = $canup ? "<a href='index.php?action=flexitools-admin&act=update&name=" . $h($name) . "'><b>update…</b></a>" : "";
-		if ( $how === "" ) $how = !empty($e['manage']) ? "<a href='index.php?action=" . $h($e['manage']) . "'>in TEITOK's shared administration</a>" : ( $e['install'] == "user" ? "from this page" : "command line" );
+		if ( $how === "" && !$r['installed'] ) { list($caninst, $whyinst) = fx_install_eligible($e, $r, $gitfolder); if ( $caninst ) $how = "<a href='index.php?action=flexitools-admin&act=install&name=" . $h($name) . "'><b>install…</b></a>"; else if ( $e['install'] == "user" ) $how = "from this page, but " . $h($whyinst); };
+		if ( $how === "" ) $how = !empty($e['manage']) ? "<a href='index.php?action=" . $h($e['manage']) . "'>in TEITOK's shared administration</a>" : "command line";
 		$avail .= "<tr><td><b>$link</b><br><small>" . $h($e['repo']) . "</small></td><td>" . $h($e['does'] ?? "") . "</td><td>" . $h($r['version']) . ( $r['installed'] ? "<br><small>installed " . $h($r['installed']['date']) . "</small>" : "" )
 			. "</td><td>" . $h($r['follows']) . "</td><td>" . ( $r['level'] != "info" ? $badge($r['level']) . " " : "" ) . $h($r['status']) . "</td><td><small>" . $how . "</small></td></tr>";
 	};
@@ -95,7 +124,7 @@
 	$maintext .= "<h1>flexitools components</h1>
 		<p>The flexi* tools and their TEITOK parts that are described in this installation, and whether each works as the web server's user.
 		Nothing here changes anything. What a problem needs from the server's command line is not listed here: a person with access to the server gets the exact steps from
-		<code>sudo -u " . $h(function_exists("posix_getpwuid") ? ( posix_getpwuid(posix_geteuid())['name'] ?? "www-data" ) : "www-data") . " php " . $h($doctor ?: "…/Sources/flexitools-doctor.php") . "</code>. " . ( $status ? "Components: " . implode(", ", $summary) . "." : "" ) . "</p>"
+		<code>sudo -u " . $h(function_exists("posix_getpwuid") ? ( posix_getpwuid(posix_geteuid())['name'] ?? "www-data" ) : "www-data") . " php " . $h($doctor ? ( realpath($doctor) ?: $doctor ) : "…/Sources/flexitools-doctor.php") . "</code>. " . ( $status ? "Components: " . implode(", ", $summary) . "." : "" ) . "</p>"
 		. ( $status ? "<table><tr><th>Component</th><th>What it does</th><th>Version</th><th></th></tr>$rows</table>$detail"
 			: "<p>No component descriptors found: nothing was installed with a <code>flexitools.json</code> in <code>Resources/flexitools/</code> of a layer (project, shared, modules, common).
 			Re-run a component's installer, or copy its <code>flexitools.json</code> there.</p>" )

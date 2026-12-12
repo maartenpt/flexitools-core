@@ -16,7 +16,10 @@
    "command": "flexipipe",
    "repo": "ufal/flexipipe",
    "manifest": "flexipipe-teitok-modules",
-   "install": "cli"
+   "install": "user",
+   "update": "user",
+   "installer": "teitok_modules/install-teitok-modules.pl",
+   "note": "only its TEITOK pages: the Python package itself is installed from the command line"
   },
   {
    "name": "flexalign",
@@ -120,6 +123,35 @@
    "does": "byte-range index of XML files: fast access to very large files, and the XML search pages",
    "repo": "maartenpt/xmlindexer",
    "manifest": "xmlindexer-teitok-modules",
+   "install": "cli"
+  }
+ ],
+ "unpublished_comment": "Not read by anything: entries for repositories that are not public yet. Move one into `components` when its repository exists (the owner is maartenpt for now).",
+ "unpublished": [
+  {
+   "name": "parallel-worlds",
+   "task": "parallel texts",
+   "does": "parallel texts in TEITOK: editions, translations, parallel-text views, witnesses, and the dictionary built from word alignments",
+   "repo": "maartenpt/parallel-worlds",
+   "manifest": "parallel-worlds-modules",
+   "install": "user",
+   "update": "user",
+   "installer": "teitok_modules/install-parallel-worlds.pl"
+  },
+  {
+   "name": "geomap",
+   "task": "maps",
+   "does": "maps in TEITOK: the atlas (maps from queries) and area maps kept as files",
+   "repo": "maartenpt/geomap",
+   "manifest": "geomap",
+   "install": "cli"
+  },
+  {
+   "name": "lexistore",
+   "task": "lexicon",
+   "does": "lexicons in TEITOK: a lexicon backend with its own index, and the lexicon views",
+   "repo": "maartenpt/lexistore",
+   "manifest": "lex-teitok",
    "install": "cli"
   }
  ]

@@ -214,6 +214,7 @@
 					else { $row['status'] = "a newer version is available ($relname " . substr($rel, 0, 7) . ")"; $row['level'] = "warn"; $row['needs'] = "pull"; };
 				};
 				if ( $co['dirty'] ) { $row['status'] .= "; the checkout has local changes"; $row['level'] = "warn"; };
+				if ( empty($e['manifest']) && !$inst ) $row['status'] .= " (the checkout only: this page cannot tell whether it is built and installed)";
 				return $row;
 			};
 			$row['follows'] = $co['branch'] . ( $rem['branch'] !== "" && $rem['branch'] !== $co['branch'] ? " (the default is " . $rem['branch'] . ")" : "" );
@@ -230,6 +231,7 @@
 			if ( strpos($row['status'], "newer commits") !== false ) $row['needs'] = "pull";
 			if ( $inst && $inst['commit'] !== "" && strpos($co['sha'], $inst['commit']) !== 0 ) { if ( $row['needs'] === "" ) $row['needs'] = "install"; $row['status'] .= "; installed from " . $inst['commit'] . ", the checkout is at " . substr($co['sha'], 0, 7); if ( $row['level'] == "info" ) $row['level'] = "warn"; };
 			if ( $row['level'] == "info" ) $row['level'] = "ok";
+			if ( empty($e['manifest']) && !$inst ) $row['status'] .= " (the checkout only: this page cannot tell whether it is built and installed)";
 			return $row;
 		}
 

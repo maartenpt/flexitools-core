@@ -26,6 +26,16 @@ that have no descriptor in this TEITOK (not installed here).
 (a check that loads a file needs the files to be there). `scope: "project"` marks a check that depends on the project the page is opened in (the page runs in the shared project), so it is skipped there. `fix` is shown only when the check does not pass, in plain words: the admin page is for people who may have no command line, so it never shows commands. `cli` is a list of the commands (or notes) for someone with access to the server; the command-line check `flexitools-doctor.php` prints them under the failing check, and `install` (text and commands) when the component is not fine. A component with a `requires` entry whose component has no
 descriptor here, or has problems of its own, is itself `bad` (`warn` when `optional`). A requirement can carry `present`, a check of the types below that says how to see that the component is there without a descriptor of its own (ttxmlcore ships with TEITOK: `{"type": "file_in_layer", "kind": "Sources", "file": "ttxmlcore.php"}`); when it passes, the requirement counts as met.
 
+## Updating from the page
+
+A catalog entry with `update: user` (and `installer`, the component's own installer relative to its checkout) can be brought up to date from the admin page, as the web server's user, without root:
+`flexitools-update.php` fast-forwards the checkout (`git pull --ff-only` of the branch it is on; a checkout on a version, which is what the installer's stable channel leaves, moves forward along the
+repository's `stable` or default branch) and then runs the installer with fixed arguments (`--modules DIR` or `--shared DIR` for the layer the component is installed in, and `--keep-old`).
+It does this only when the checkout's `origin` is the known repository, the checkout has no local changes and is not ahead of its branch, the web server can write to the checkout and to the layer, and the
+component is already installed. The page first shows the commits and files that would change, and does nothing until a form carrying the session's token is posted.
+A component with `install: user` (and an `installer`) that is not installed yet can be installed from the page too: it is cloned from its known repository into the git folder (when the web server can write there), and its installer is run with `--modules DIR` (when the modules layer is writable) or `--shared DIR`. Once its repository is public that will be parallel-worlds (its entry waits under `unpublished` in `tools.json` until then), and today the TEITOK pages of flexipipe and flexasr (the Python package of a tool is always installed from the command line). Everything else in the catalog (the search stack, TEITOK itself, and geomap and lexistore once they are public) is listed, with its status, and installed from the command line.
+The output of each step goes to `log/flexitools-update-DATE.log` of the shared project, and the commit before the update is kept in `log/flexitools-previous-NAME.json`.
+
 ## The command-line check
 
     sudo -u www-data php teitok_modules/flexitools-doctor.php [--shared DIR] [--modules DIR] [--root DIR] [--no-network] [--refresh]

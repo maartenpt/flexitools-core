@@ -10,7 +10,7 @@
 		# The layers of this request as name => folder, most specific first, each folder once (the way layercheck lists them)
 		function fx_layers () {
 			global $ttlayers, $sharedfolder, $ttroot;
-			$layers = !empty($ttlayers) ? $ttlayers : array_filter(array("project" => ".", "shared" => $sharedfolder ? rtrim($sharedfolder, "/") : "", "common" => $ttroot ? "$ttroot/common" : ""));
+			$layers = !empty($ttlayers) ? $ttlayers : array_filter(array("project" => ".", "shared" => $sharedfolder ? rtrim($sharedfolder, "/") : "", "common" => $ttroot ? rtrim($ttroot, "/") . "/common" : ""));
 			$seen = array(); $out = array();
 			foreach ( $layers as $name => $dir ) {
 				$real = realpath($dir);
@@ -18,6 +18,13 @@
 				$seen[] = $real; $out[$name] = $dir;
 			};
 			return $out;
+		}
+
+		# TEITOK's Python environment: where the tools whose pages run `python -m TOOL` live (setting defaults/base/venv, else Resources/venv of the shared project)
+		function fx_venv () {
+			global $sharedfolder;
+			$v = function_exists("getset") ? getset("defaults/base/venv") : "";
+			return $v ? rtrim($v, "/") : rtrim($sharedfolder ?? "", "/") . "/Resources/venv";
 		}
 
 		function fx_path ( $dir, $kind, $file ) { return ( $dir == "." ? "" : rtrim($dir, "/") . "/" ) . "$kind/$file"; }
@@ -129,10 +136,10 @@
 					return array("ok", "$what; " . count($mf['files'] ?? array()) . " files match");
 
 				case "command_runs":
-					$cmd = $c['command'] ?? "";
+					$cmd = str_replace("{venv}", fx_venv(), $c['command'] ?? "");
 					if ( !empty($c['setting']) && function_exists("getset") && ( $v = getset($c['setting']) ) ) $cmd = $v;
 					if ( $cmd === "" ) return array($fail, "no command given");
-					list($code, $line) = fx_run(escapeshellarg($cmd) . " " . ( $c['args'] ?? "--version" ), (int)( $c['timeout'] ?? 15 ));
+					list($code, $line) = fx_run(escapeshellarg($cmd) . " " . str_replace("{venv}", fx_venv(), $c['args'] ?? "--version"), (int)( $c['timeout'] ?? 15 ));
 					if ( $code === 0 ) return array("ok", "$cmd answers" . ( $line !== "" ? ": " . $line : "" ));
 					return array($fail, "$cmd does not run as the web server's user" . ( $line !== "" ? ": " . $line : "" ));
 
