@@ -340,7 +340,7 @@ def self_install(d: Path, who: str) -> None:
     src = copy_source(d, who)
     try:
         s = Step("pip", [sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", str(src)], user=who)
-        r = subprocess.run(argv_of(s), capture_output=True, text=True)
+        r = subprocess.run(argv_of(s), capture_output=True, text=True, env=no_pyc())
         if r.returncode != 0:
             raise ManageError("pip failed: " + ((r.stderr or r.stdout).strip().splitlines() or ["no message"])[-1])
     finally:
@@ -352,7 +352,7 @@ def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict
     py = str(v / "bin" / "python")
     who = owner_of(v) if root else ""
     steps = ownership_steps(v, who, root)                      # an environment that was ever touched with sudo pip has root-owned files: its owner could not install into it
-    has_base = subprocess.run([py, "-c", "import flexitools_core"], capture_output=True).returncode == 0
+    has_base = subprocess.run([py, "-B", "-c", "import flexitools_core"], capture_output=True, env=no_pyc()).returncode == 0
     core = base / cat["flexitools"]["checkout"]
     if not has_base:
         if not (core / ".git").exists():
@@ -404,6 +404,12 @@ def check_steps(e: dict, venv: str, shared: str, modules: str) -> list[Step]:
 
 # ---------------------------------------------------------------- running it
 
+def no_pyc() -> dict:
+    """The environment of the programs we start: they must not write .pyc files. Run as root from an environment whose tool is installed editable, Python imports the tool from its
+    checkout and would leave a root-owned __pycache__ in it (the checkout's owner, the web user, then cannot build it)."""
+    return {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
 def argv_of(s: Step) -> list:
     if s.user and os.geteuid() == 0 and s.user != "root":
         return ["sudo", "-n", "-u", s.user, *s.argv]
@@ -430,7 +436,7 @@ def run(steps: list[Step], dry: bool = False, out: Callable[[str], None] = print
                 if s.fatal:
                     return 1
             continue
-        r = subprocess.run(argv_of(s), cwd=step_cwd(s), capture_output=s.quiet, text=True)
+        r = subprocess.run(argv_of(s), cwd=step_cwd(s), capture_output=s.quiet, text=True, env=no_pyc())
         code = r.returncode
         if code != 0:
             if s.quiet:
@@ -481,7 +487,7 @@ def refresh_self(gitdir: str = "", out: Callable[[str], None] = print) -> None:
             return
     out("flexitools: newer code: running the command again from it")
     os.environ["FLEXITOOLS_REFRESHED"] = "1"
-    os.execv(sys.executable, [sys.executable, "-m", "flexitools_core", *sys.argv[1:]])
+    os.execv(sys.executable, [sys.executable, "-I", "-m", "flexitools_core", *sys.argv[1:]])      # -I: not the current folder (inside the checkout it would import the checkout's package, and as root write __pycache__ there)
 
 
 def main(what: str, name: str, *, dry_run: bool = False, **where) -> int:

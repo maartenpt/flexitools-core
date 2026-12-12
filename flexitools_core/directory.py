@@ -73,7 +73,7 @@ def _versions_in(venv: Path, names: list[str]) -> dict[str, str]:
     """Which of the tools are installed in the environment VENV, with their versions (one start of its Python)."""
     code = "import json,sys,importlib.metadata as m\nout={}\nfor n in sys.argv[1:]:\n    try: out[n]=m.version(n)\n    except Exception: pass\nprint(json.dumps(out))"
     try:
-        r = subprocess.run([str(venv / "bin" / "python"), "-c", code, *names], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        r = subprocess.run([str(venv / "bin" / "python"), "-B", "-c", code, *names], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
         return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 and r.stdout.strip() else {}
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return {}

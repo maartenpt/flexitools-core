@@ -87,7 +87,7 @@ def add_to_path(d: Path, out: Callable[[str], None] = print) -> bool:
 
 def _has(venv: Path, module: str) -> bool:
     py = venv / "bin" / "python"
-    return py.is_file() and subprocess.run([str(py), "-c", f"import {module}"], capture_output=True).returncode == 0
+    return py.is_file() and subprocess.run([str(py), "-B", "-c", f"import {module}"], capture_output=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}).returncode == 0      # -B: no .pyc (as root it would leave a root-owned __pycache__ in an editable tool's checkout)
 
 
 def _venv_of_command(cmd: Path, name: str) -> Optional[Path]:

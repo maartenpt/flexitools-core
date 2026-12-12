@@ -12,7 +12,9 @@
 #               only where one is given (--manatee-src DIR, remembered) — skipped otherwise
 #   portal      the FQS portal (one TEITOK project that searches many FQS corpora), into the
 #               projects given with --portal DIR (remembered) — skipped otherwise
-#   flexitools  flexitools-core's shared TEITOK PHP (job runner, guards, the admin page; teitok_modules/install-flexitools.pl): the
+#   flexitools  flexitools-core's shared TEITOK PHP (job runner, guards, the admin page; teitok_modules/install-flexitools.pl) and the `flexitools`
+#               command (its own environment, $PREFIX/share/flexitools/venv or the one the command already runs in; installed from a clean copy of
+#               the checkout, so that no egg-info or build/ is left in it): `flexitools install|update|check NAME` does the rest. The
 #               pages of xmlindexer (and other tools) need it. This installer lives in that repository, so its checkout
 #               is always made (and pulled first: a pull that updates this script restarts it)
 #   xmlindexer  the XML byte-range indexer (xmlindexer program, C++17 + cmake + expat) and its TEITOK pages
@@ -57,6 +59,9 @@
 #   --prefix DIR          binaries and libraries (default /usr/local)
 #   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,flexitools,xmlindexer,xmltokenizer,geomap
 #   --skip LIST           components to leave out
+#   --flexitools-venv DIR where the flexitools command's Python environment is (kept for later runs). Without it: the one the existing command runs in,
+#                         $FLEXITOOLS_VENV, else the first of $PREFIX/share/flexitools/venv, /opt/flexitools/venv, /var/lib/flexitools/venv that can be
+#                         made and run programs from (not read-only, not mounted noexec)
 #   --dev LIST            put these components on the development line whatever the channel is: `dev` where the repository has one, else `main`
 #                         (a checkout on a branch of its own stays on it). Added to the ones kept from earlier runs; --dev '' forgets them all.
 #                         The names are the checkouts (flexicorp, pando, fqs, flexencoder, flexitools, xmlindexer, xmltokenizer, geomap; pages = flexicorp)
@@ -164,7 +169,7 @@ my %o = (
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script
 GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'modules=s', 'web-user=s', 'git-folder=s', 'channel=s', 'edge-branch=s',
-	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'dev:s', 'xmltokenizer-repo=s', 'xmltokenizer-ref=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
+	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'flexitools-venv=s', 'dev:s', 'xmltokenizer-repo=s', 'xmltokenizer-ref=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
 	'manatee-src=s', 'portal=s', 'no-pull', 'no-deps', 'fqs-admin=s', 'no-check', 'no-frontends', 'force:s', 'cron', 'auto-update:s', 'no-auto-update', 'help|h' ) or exit 2;
 my $CRON = $o{cron} ? 1 : 0;
 $o{q} = 1 if $CRON;
@@ -528,6 +533,7 @@ if ( defined $o{dev} ) {
 		$DEV{$c} = 1;
 	}
 }
+my $FXVENV = $o{'flexitools-venv'} // $KEPT{'flexitools-venv'} // '';    # the flexitools command's environment, when it was named (kept)
 my %REF;    # component => the branch, tag or commit asked for ('' = what its channel says)
 for my $c (qw(flexicorp pando fqs flexencoder flexitools xmlindexer xmltokenizer geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
 # the branch edge follows: named, not "the remote's default", which may be `stable`. Not given:
@@ -540,6 +546,7 @@ fail("--edge-branch '$EDGE_BRANCH' is not a branch name") unless $EDGE_BRANCH eq
 		print $cf "channel=$CHANNEL\n";
 		print $cf "edge-branch=$EDGE_BRANCH\n" if $EDGE_BRANCH ne '';
 		print $cf "dev=" . join( ',', sort keys %DEV ) . "\n" if %DEV;
+		print $cf "flexitools-venv=$FXVENV\n" if $FXVENV ne '';
 		print $cf "$_-ref=$REF{$_}\n" for grep { $REF{$_} ne '' } sort keys %REF;
 		close $cf;
 	}
@@ -643,7 +650,8 @@ if ( !$o{'no-deps'} && -f $MANIFEST && build_tools_ok() ) {
 			run( 'enable EPEL and CRB (RE2)', 'dnf install -y epel-release && (dnf config-manager --set-enabled crb || dnf config-manager --set-enabled powertools)', soft => 1 );
 		}
 	}
-	pkg_install( @{ $pk{$PKG} || [] } ) if $pk{$PKG};
+	# not curl where there already is one: Rocky/Alma 9 images have `curl-minimal`, which conflicts with the `curl` package, and one conflict fails the whole transaction (the build tools with it)
+	pkg_install( grep { !( $_ eq 'curl' && have('curl') ) } @{ $pk{$PKG} || [] } ) if $pk{$PKG};
 	if ( !python_ok() ) {
 		say_("  python3 is older than 3.10: installing a newer one\n");
 		pkg_install( $PKG eq 'apt' ? qw(python3.11 python3.11-venv) : $PKG =~ /dnf|yum/ ? qw(python3.11 python3.11-devel) : qw(python3) );
@@ -1023,7 +1031,7 @@ my %SRC = (
 	fqs         => prints( source_print( $FQS, '' ) ),
 	manatee     => prints( source_print( $FQS, 'manatee' ), manatee_print($MSRC), $MSRC ),
 	portal      => @PORTALS ? prints( source_print( $FLEXI, 'teitok_modules/portal' ), join( ';', @PORTALS ) ) : '',
-	flexitools  => $FLEXITOOLS ne '' ? prints( source_print( $FLEXITOOLS, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
+	flexitools  => $FLEXITOOLS ne '' ? prints( source_print( $FLEXITOOLS, 'teitok_modules', 'flexitools_core', 'pyproject.toml' ), $D->{modules} || $D->{shared} ) : '',
 	xmlindexer  => $XMLIDX ne '' ? prints( source_print( $XMLIDX, '' ), $D->{modules} || $D->{shared} ) : '',
 	xmltokenizer => $XMLTOK ne '' ? prints( source_print( $XMLTOK, '' ), $D->{venv} ) : '',
 	geomap      => $GEOMAP ne '' ? prints( source_print( $GEOMAP, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
@@ -1215,9 +1223,38 @@ if ( $want{xmltokenizer} && $XMLTOK ne '' && !unchanged( 'xmltokenizer', -x "$D-
 	}
 }
 
-# ── flexitools-core pages (optional): the shared PHP other tools' pages need ──────────
-if ( $want{flexitools} && $FLEXITOOLS ne '' && !unchanged( 'flexitools', -f ( $D->{modules} || $D->{shared} ) . '/Sources/flexitools-jobs.php' ) ) {
-	step( 'flexitools shared pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ')' );
+# A folder from which programs can be run: it can be made, is writable and is not on a read-only or noexec file system (what a venv's python needs). A folder this
+# had to make is removed again when it does not do (so that trying the choices leaves nothing behind).
+sub dir_runs_programs {
+	my $d = shift;
+	my $new = !-d $d;
+	my $ok = 0;
+	eval { make_path($d) if $new; 1 };
+	if ( -d $d && -w $d ) {
+		my $t = "$d/.flexitools-run-test-$$";
+		if ( open my $fh, '>', $t ) { print $fh "#!/bin/sh\nexit 0\n"; close $fh; chmod 0755, $t; $ok = system( $t ) == 0 ? 1 : 0; unlink $t; }
+	}
+	if ( $new && !$ok ) { eval { rmdir $d; 1 }; }
+	return $ok;
+}
+
+# The environment of the flexitools command, and why: named (--flexitools-venv, kept); the one the existing command runs in (its wrapper names it); $FLEXITOOLS_VENV;
+# else the first place that suits this system. Which one that is depends on the system: /usr/local is normal, but it can be read-only or noexec (immutable distributions,
+# hardened mounts), and then /opt/flexitools (an add-on package's place in the Linux file system hierarchy) or /var/lib/flexitools are the places left.
+sub flexitools_env {
+	return ( $FXVENV, 'named' ) if $FXVENV ne '';
+	if ( -f "$PREFIX/bin/flexitools" && read_file("$PREFIX/bin/flexitools") =~ m!FLEXITOOLS_VENV:-(/[^}"\s]+)\}! && -x "$1/bin/python" ) { return ( $1, "the one $PREFIX/bin/flexitools runs in" ); }
+	return ( $ENV{FLEXITOOLS_VENV}, 'FLEXITOOLS_VENV' ) if ( $ENV{FLEXITOOLS_VENV} // '' ) ne '' && -x "$ENV{FLEXITOOLS_VENV}/bin/python";
+	for my $d ( "$PREFIX/share/flexitools/venv", '/opt/flexitools/venv', '/var/lib/flexitools/venv' ) {
+		return ( $d, 'already there' ) if -x "$d/bin/python";
+		return ( $d, "the first place that can run programs" ) if dir_runs_programs( dirname($d) );
+	}
+	fail("no place for the flexitools command's environment: $PREFIX/share/flexitools, /opt/flexitools and /var/lib/flexitools cannot run programs; name one with --flexitools-venv DIR");
+}
+
+# ── flexitools-core: the shared PHP other tools' pages need, and the flexitools command ──────────
+if ( $want{flexitools} && $FLEXITOOLS ne '' && !unchanged( 'flexitools', -f ( $D->{modules} || $D->{shared} ) . '/Sources/flexitools-jobs.php' && -x "$PREFIX/bin/flexitools" ) ) {
+	step( 'flexitools shared pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ') and the flexitools command' );
 	my $fi = "$FLEXITOOLS/teitok_modules/install-flexitools.pl";
 	fail("$fi not found") unless -f $fi;
 	my $out = $D->{modules}
@@ -1225,7 +1262,34 @@ if ( $want{flexitools} && $FLEXITOOLS ne '' && !unchanged( 'flexitools', -f ( $D
 		: `perl @{[q_($fi)]} --shared @{[q_($D->{shared})]} --user @{[q_($WEBU)]} 2>&1`;
 	say_( map { "  $_\n" } split /\n/, $out );
 	fail('installing the flexitools pages failed') if $?;
-	$manifest{flexitools} = { commit => $FLEXITOOLS_COMMIT, source => $SRC{flexitools} };
+	# (python -I: not from the current folder. Run from inside the checkout, `python -m flexitools_core` imports the checkout's own package, and as root writes __pycache__ into it.)
+	# The flexitools command, so that `flexitools install|update|check` can do the rest of the installation. Its environment is the one the command already runs in (the
+	# wrapper names it), else $PREFIX/share/flexitools/venv, owned by root. It is installed from a CLEAN COPY of the checkout, never from the checkout itself: a build in place as
+	# root leaves flexitools_core.egg-info and build/ there, which the checkout's owner (the web user, who pulls and builds it) can then no longer update.
+	my ( $cmdenv, $cmdwhy ) = flexitools_env();
+	say_("  the flexitools command: $PREFIX/bin/flexitools, environment $cmdenv ($cmdwhy)\n");
+	if ( !-x "$cmdenv/bin/python" ) { make_path( dirname($cmdenv) ); run( "create the environment $cmdenv", [ $PY, '-m', 'venv', $cmdenv ] ); }
+	my $csrc = fresh_dir('flexitools-src');
+	copy_tree( $FLEXITOOLS, $csrc );    # no .git, no egg-info, no build/
+	remove_tree( map { "$csrc/$_" } qw(dev tests tmp Old) );
+	run( 'install the flexitools command', [ "$cmdenv/bin/python", '-I', '-m', 'pip', 'install', '-q', '--force-reinstall', '--no-deps', '--no-cache-dir', $csrc ], env => { PYTHONDONTWRITEBYTECODE => 1 } );
+	run( 'the plain command', [ "$cmdenv/bin/python", '-I', '-m', 'flexitools_core', 'install', 'wrapper', 'flexitools', '--venv', $cmdenv, '--path', "$PREFIX/bin", '--force' ], env => { PYTHONDONTWRITEBYTECODE => 1 } );
+	remove_tree($csrc);
+	# what an earlier build in place left in the checkout: never tracked, and in the way of whoever builds it (build/ and dist/ only when git does not track them)
+	for my $junk (qw(flexitools_core.egg-info build dist)) {
+		next unless -d "$FLEXITOOLS/$junk";
+		next if $junk ne 'flexitools_core.egg-info' && git_in( $FLEXITOOLS, 'ls-files', '--', $junk ) ne '';
+		remove_tree("$FLEXITOOLS/$junk"); say_("  removed $FLEXITOOLS/$junk (left by a build in the checkout)\n");
+	}
+	# `sudo flexitools ...` is how it is used, and sudo runs with its own PATH (secure_path), which on RHEL-likes (Rocky, Alma, Fedora) has no /usr/local/bin: link it into /usr/bin there
+	if ( $PREFIX ne '/usr' && have('sudo') && capture( 'sudo -n sh -c ' . q_('command -v flexitools') . ' 2>/dev/null' ) eq '' && !-e '/usr/bin/flexitools' ) {
+		if ( symlink( "$PREFIX/bin/flexitools", '/usr/bin/flexitools' ) ) { say_("  sudo's PATH (secure_path) has no $PREFIX/bin: linked /usr/bin/flexitools to the command, so that `sudo flexitools ...` works\n"); }
+		else { warn_("`sudo flexitools` will not find the command (sudo's secure_path has no $PREFIX/bin) and /usr/bin/flexitools could not be linked: use `sudo $PREFIX/bin/flexitools`"); }
+	}
+	my $cv = capture( q_("$PREFIX/bin/flexitools") . ' --version 2>&1' );
+	fail("the installed flexitools command does not answer --version ($cv)") if $cv !~ /flexitools\s+\d/;
+	say_("  installed: $PREFIX/bin/flexitools ($cv, environment $cmdenv)\n");
+	$manifest{flexitools} = { commit => $FLEXITOOLS_COMMIT, source => $SRC{flexitools}, command => $cmdenv };
 	$BUILT{flexitools} = 1;
 }
 

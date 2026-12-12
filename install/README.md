@@ -70,6 +70,11 @@ newest pando on an otherwise stable stack; it is kept too, and `--pando-ref ''` 
 (a checkout on a branch of its own stays on it). It is kept like the refs, added to the earlier ones, and `--dev ''` forgets them all; the names are the checkouts
 (flexicorp, pando, fqs, flexencoder, flexitools, xmlindexer, xmltokenizer, geomap; `pages` is flexicorp). So nothing has to be moved to `stable` before a server can use it:
 `sudo flexitools install flexicorp --dev` (or `perl install-stack.pl --only flexicorp,pages --dev flexicorp`) installs flexicorp from `main` and keeps it there, while the rest of the stack stays on its channel.
+The **flexitools command** is installed by the `flexitools` step (so `flexitools install|update|check NAME` can do the rest): into its own environment, from a clean copy of the checkout
+(nothing is written into the checkout: no `flexitools_core.egg-info`, no `build/`; ones an earlier build left there are removed), with `$PREFIX/bin/flexitools` as its plain command. Where the
+environment goes depends on the system, so it is chosen in this order: `--flexitools-venv DIR` (kept for later runs); the environment the existing command already runs in;
+`$FLEXITOOLS_VENV`; else the first of `$PREFIX/share/flexitools/venv`, `/opt/flexitools/venv` and `/var/lib/flexitools/venv` that can be made, is writable and can run programs
+(not read-only, not mounted noexec: an immutable or hardened system may rule out `/usr/local`). `--skip flexitools` leaves the whole step out.
 `--edge-branch NAME` is kept the same way (`--edge-branch ''` goes back to the default).
 
 The ecosystem is moving to `main` = released, `dev` = development (flexitools
