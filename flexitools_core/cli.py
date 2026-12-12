@@ -54,8 +54,7 @@ def main(argv=None) -> int:
             if not t.installed and not a.all:
                 continue
             state = f"{t.version or '?'}" if t.installed else "not installed"
-            where_ = (t.on_path or (f"in {t.info['venv']} (no command on the PATH)" if t.info.get("venv") else "(not on the PATH)")) if t.installed else ""
-            print(f"{t.name:13} {' + '.join(t.kind):26} {state:14} {where_:50} {t.does if a.all or not t.installed else ''}")
+            print(f"{t.name:13} {' + '.join(t.kind):21} {state[:20]:20} {t.does if a.all or not t.installed else ''}")
         if not a.all:
             print("\n(--all: the tools that are not installed here too)")
         return 0

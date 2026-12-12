@@ -55,7 +55,7 @@ installer names `install-teitok-modules.pl` (flexipipe), `install-teitok-ui.pl` 
 `flexipipe-teitok-modules`, `flexalign-teitok-modules`, `xmlindexer-teitok-modules`, `parallel-worlds-modules`, `flexicorp-teitok-ui`, `geomap`, `lex-teitok` instead of `NAME-teitok`
 (a renamed manifest is read under both names for one release). flexiconv and xmltokenizer have no TEITOK pages yet (flexiconv: see its `dev/REPO-TODO.md`).
 
-`flexitools list` shows the whole catalog as one list and does not care what an entry is: the *kind* column says it (Python tool, program, TEITOK pages, or a mix), derived from what the
+`flexitools list` shows the whole catalog as one list and does not care what an entry is: the *kind* column says it (`python`, `executable`, `teitok`, or a mix such as `python + teitok`), derived from what the
 catalog entry has (`command`, `probe`, `installer`/`manifest`). `flexitools info NAME` gives everything about one entry: what it is, whether and where it is here (environment, program path or
 the layer of its TEITOK pages), its checkout (branch or release, origin, local changes), and the commands that install, update and check it. An entry that is only TEITOK pages (geomap, lexistore,
 parallel-worlds, once their repositories are public) is installed, updated and checked by the same commands.

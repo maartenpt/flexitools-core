@@ -32,7 +32,7 @@ class Tool:
     on_path: Optional[str] = None            # where its command is found
     registered: bool = False                 # it registers itself (entry point)
     info: dict = field(default_factory=dict)
-    kind: list = field(default_factory=list)  # what it is: "Python tool", "program", "TEITOK pages", "TEITOK"
+    kind: list = field(default_factory=list)  # what it is: "python", "executable", "teitok"
 
 
 def known() -> list[dict]:
@@ -125,17 +125,17 @@ def catalog_entries() -> list[dict]:
 
 
 def kind_of(e: dict) -> list[str]:
-    """What an entry is, from what the catalog says it has: a Python tool (a command in an environment), a program (built, on the PATH), TEITOK pages, TEITOK itself."""
+    """What an entry is, from what the catalog says it has: python (a command in an environment), executable (a built program on the PATH), teitok (TEITOK pages, or TEITOK itself)."""
     k = []
     if e.get("command") or e.get("selfinstall"):
-        k.append("Python tool")
+        k.append("python")
     if e.get("probe"):
-        k.append("program")
+        k.append("executable")
     if e.get("installer") or e.get("manifest"):
-        k.append("TEITOK pages")
+        k.append("teitok")
     if e.get("root") == "ttroot":
-        k = ["TEITOK"]
-    return k or ["component"]
+        k = ["teitok"]
+    return k or ["other"]
 
 
 def _program(t: Tool, c: dict) -> None:
@@ -185,7 +185,7 @@ def entries() -> list[Tool]:
             m = pages_manifest(e["manifest"])
             if m:
                 t.info["pages"] = m
-                if not t.installed and "Python tool" not in t.kind and not e.get("probe"):
+                if not t.installed and "python" not in t.kind and not e.get("probe"):
                     t.installed, t.version = True, m["version"] or m["commit"] or None
         if e.get("selfinstall"):          # the command that is running is this entry
             from . import __version__
