@@ -17,6 +17,7 @@ def where(p) -> None:
     p.add_argument("--shared", default="", help="TEITOK's shared project (default: TT_SHARED of the installation)")
     p.add_argument("--modules", default="", help="TEITOK's modules layer (default: TT_MODULES of the installation)")
     p.add_argument("--dev", action="store_true", help="install or update from the development line: `dev` where the repository has one, else `main` (for the stack, kept for later runs of install-stack.pl)")
+    p.add_argument("--with-requires", dest="with_requires", action="store_true", help="also install, in the same run, what the component cannot work without (only where missing or changed)")
     p.add_argument("--dry-run", action="store_true", help="print the steps and do nothing")
 
 
@@ -85,7 +86,7 @@ def main(argv=None) -> int:
     if a.cmd in ("install", "update", "check"):
         from . import manage
         name = a.what if a.cmd == "install" else a.name
-        return manage.main(a.cmd, name, dry_run=a.dry_run, gitdir=a.git_folder, venv=a.venv, shared=a.shared, modules=a.modules, dev=a.dev if a.cmd != "check" else False)
+        return manage.main(a.cmd, name, dry_run=a.dry_run, gitdir=a.git_folder, venv=a.venv, shared=a.shared, modules=a.modules, dev=a.dev if a.cmd != "check" else False, with_requires=a.with_requires)
     return 0
 
 

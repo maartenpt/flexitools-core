@@ -19,8 +19,10 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -121,10 +123,14 @@ def owner_of(path: Path) -> str:
 
 
 def venv_for(name: str, given: str, shared: str) -> Path:
-    """The environment a tool is installed in: the given one, the one recorded for it, FLEXITOOLS_VENV, else TEITOK's own (Resources/venv of the shared project)."""
+    """The environment a tool is installed in: the given one, the one recorded for it, FLEXITOOLS_VENV, the one it is already installed in, else TEITOK's own (Resources/venv of the shared project)."""
     for v in (given, environments.venv_of(name), os.environ.get("FLEXITOOLS_VENV", "")):
         if v and (Path(v) / "bin" / "python").exists():
             return Path(v)
+    from . import directory
+    for v in directory.venv_candidates():                     # the environment the tool is already in (the same places `flexitools list` looks), not a second copy elsewhere
+        if name in directory._versions_in(v, [name]):
+            return v
     s = shared or teitok_var("TT_SHARED")
     if s and (Path(s) / "Resources" / "venv" / "bin" / "python").exists():
         return Path(s) / "Resources" / "venv"
@@ -172,37 +178,52 @@ def stack_script(base: Path) -> Optional[Path]:
     return None
 
 
-def plan(name: str, what: str, *, gitdir: str = "", venv: str = "", shared: str = "", modules: str = "", dev: bool = False) -> list[Step]:
+def plan(name: str, what: str, *, gitdir: str = "", venv: str = "", shared: str = "", modules: str = "", dev: bool = False, with_requires: bool = False) -> list[Step]:
     cat = catalog()
     if name not in cat:
         raise ManageError(f"unknown component {name!r} (known: {', '.join(sorted(cat))})")
     e = cat[name]
     base = git_folder(gitdir)
     if e.get("stack"):
-        return plan_stack(e, what, base, cat, dev)
+        return plan_stack(e, what, base, cat, dev, with_requires)
     return plan_generic(e, what, base, venv, shared, modules, cat, dev)
 
 
-def stack_parts(e: dict, cat: dict) -> tuple[list[str], list[str]]:
-    """(all, own): the stack's parts to install for this entry: what it requires first, then its own (an entry's `stack` may name several, comma separated)."""
+def stack_parts(e: dict, cat: dict, with_requires: bool = False) -> tuple[list[str], list[str]]:
+    """(all, own): the stack's parts to install for this entry: its own (an entry's `stack` may name several, comma separated), and with `with_requires` what it requires first.
+    Nothing else is touched unless it is asked for."""
     own = [x for x in e["stack"].split(",") if x]
     allp: list[str] = []
-    for r in e.get("requires", []):
+    for r in (e.get("requires", []) if with_requires else []):
         if r in cat and cat[r].get("stack"):
             allp += [x for x in cat[r]["stack"].split(",") if x]
     allp += own
     return list(dict.fromkeys(allp)), own
 
 
-def plan_stack(e: dict, what: str, base: Path, cat: Optional[dict] = None, dev: bool = False) -> list[Step]:
+def note_requirements(e: dict) -> None:
+    """After an install or update of an entry that cannot work alone: which of the entries it requires are not here (said, not installed: only what was asked for is touched)."""
+    from . import directory
+    here = {t.name: t.installed for t in directory.entries()}
+    missing = [r for r in e.get("requires", []) if not here.get(r)]
+    if missing:
+        print(f"      {e['name']} also needs {', '.join(missing)}, not installed here: " + "; ".join(f"sudo flexitools install {r}" for r in missing)
+              + f" (or install {e['name']} again with --with-requires)")
+
+
+def plan_stack(e: dict, what: str, base: Path, cat: Optional[dict] = None, dev: bool = False, with_requires: bool = False) -> list[Step]:
     script = stack_script(base)
     if not script:
         raise ManageError("install-stack.pl was not found (it is in the install/ folder of flexitools-core)")
     if what == "check":
         return [Step("check the stack", ["perl", str(script.with_name("check-stack.pl"))], fatal=False)]
-    allp, own = stack_parts(e, cat or {e["name"]: e})
-    extra = f" (with {', '.join(r for r in e.get('requires', []))}, where they are missing or changed)" if e.get("requires") else ""
-    return [Step(f"{what} {e['name']} with the stack installer{extra}", ["perl", str(script), "--only", ",".join(allp), *(["--force", ",".join(own)] if what == "install" else []), *(["--dev", ",".join(own)] if dev else [])])]
+    allp, own = stack_parts(e, cat or {e["name"]: e}, with_requires)
+    extra = f" (with {', '.join(e.get('requires', []))}, where they are missing or changed)" if with_requires and e.get("requires") else ""
+    # only the asked parts: the stack installer's own check is of the whole stack and would fail for the parts that were not asked for, so it is left to `flexitools check`
+    steps = [Step(f"{what} {e['name']} with the stack installer{extra}", ["perl", str(script), "--only", ",".join(allp), "--no-check", *(["--force", ",".join(own)] if what == "install" else []), *(["--dev", ",".join(own)] if dev else [])])]
+    if e.get("requires") and not with_requires:
+        steps.append(Step("what it needs besides", call=lambda: note_requirements(e), fatal=False))
+    return steps
 
 
 def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict, dev: bool = False) -> list[Step]:
@@ -273,6 +294,59 @@ def source_steps(e: dict, what: str, d: Path, st: dict, base: Path, root: bool, 
     return [Step(f"move the checkout to {target} (it follows the release)", ["git", "checkout", "-q", "--detach", target], user=who, cwd=d)]
 
 
+def foreign_files(d: Path, uid: int, limit: int = 5) -> list[str]:
+    """Files of the checkout that do not belong to UID (a build as root leaves `x.egg-info` and `build/` behind: the owner of the checkout can then no longer build it)."""
+    out: list[str] = []
+    for root_, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x != ".git"]
+        for n in dirs + files:
+            try:
+                if os.lstat(os.path.join(root_, n)).st_uid != uid:
+                    out.append(os.path.join(root_, n))
+            except OSError:
+                continue
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def ownership_steps(d: Path, who: str, root: bool) -> list[Step]:
+    """When we are root: give a checkout back to WHO (the user that builds it) where files in it belong to someone else."""
+    if not root or not who or who == "root" or not d.is_dir():
+        return []
+    try:
+        uid = pwd.getpwnam(who).pw_uid
+    except KeyError:
+        return []
+    bad = foreign_files(d, uid)
+    return [Step(f"give {d} back to {who} (e.g. {Path(bad[0]).name}: left by a build as another user)", ["chown", "-R", who, str(d)])] if bad else []
+
+
+def copy_source(d: Path, who: str = "") -> Path:
+    """A clean copy of a checkout to build from (no .git, no build leftovers, no dev/ or tests/), owned by WHO: nothing is written into the checkout itself."""
+    tmp = Path(tempfile.mkdtemp(prefix="flexitools-build-"))
+    dst = tmp / d.name
+    shutil.copytree(d, dst, ignore=shutil.ignore_patterns(".git", "*.egg-info", "build", "dist", "__pycache__", "tests", "dev", "tmp", "Old"))
+    os.chmod(tmp, 0o755)
+    if who and os.geteuid() == 0 and who != "root":
+        for root_, dirs, files in os.walk(tmp):
+            for n in [root_] + [os.path.join(root_, x) for x in dirs + files]:
+                shutil.chown(n, who)
+    return dst
+
+
+def self_install(d: Path, who: str) -> None:
+    """Install the command's own copy from a clean copy of its checkout (a build in the checkout as root would leave files there that its owner cannot update)."""
+    src = copy_source(d, who)
+    try:
+        s = Step("pip", [sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", str(src)], user=who)
+        r = subprocess.run(argv_of(s), capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ManageError("pip failed: " + ((r.stderr or r.stdout).strip().splitlines() or ["no message"])[-1])
+    finally:
+        shutil.rmtree(src.parent, ignore_errors=True)
+
+
 def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict, root: bool) -> list[Step]:
     v = venv_for(e["name"], venv, shared)
     py = str(v / "bin" / "python")
@@ -283,16 +357,20 @@ def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict
     if not has_base:
         if not (core / ".git").exists():
             raise ManageError(f"{e['name']} needs flexitools-core in {v}, and there is no checkout of it at {core}: run flexitools install flexitools first")
+        steps += ownership_steps(core, who, root)
         steps.append(Step("flexitools-core into the environment (it is not on PyPI)", [py, "-m", "pip", "install", "-q", "-e", str(core)], user=who))
+    steps += ownership_steps(d, who, root)
     steps.append(Step(f"{e['name']} into {v} (editable: a pull is an update)", [py, "-m", "pip", "install", "-q", "-e", str(d)], user=who))
     steps.append(Step(f"plain command {e['command']}", call=lambda: make_wrapper(e["command"], v), fatal=False))
     return steps
 
 
 def self_steps(d: Path, root: bool) -> list[Step]:
-    """The command is an installed copy of its checkout (install.sh pip-installs it): a pull alone would leave it as it was, so it is reinstalled into its own environment."""
+    """The command is an installed copy of its checkout (install.sh pip-installs it): a pull alone would leave it as it was, so it is reinstalled into its own environment,
+    from a clean copy of the checkout."""
     who = owner_of(Path(sys.prefix)) if root else ""
-    return [Step("this command's own copy, from the checkout", [sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", str(d)], user=who if who != "root" else "")]
+    who = who if who != "root" else ""
+    return [Step("this command's own copy, from the checkout", call=lambda: self_install(d, who))]
 
 
 def make_wrapper(tool: str, venv: Path) -> None:

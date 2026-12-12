@@ -63,7 +63,7 @@ parallel-worlds, once their repositories are public) is installed, updated and c
 ## The command: `flexitools install|update|check NAME`
 
 Clones the known repository into the git folder, installs the Python package (editable, into TEITOK's environment), makes the plain command, installs the TEITOK pages with the repository's own installer
-and checks; the components built from source (`stack` in the catalog) are handed to `install-stack.pl`, with what they `require` (flexicorp: flexencoder, pando, fqs, installed where missing or changed).
+and checks; the components built from source (`stack` in the catalog) are handed to `install-stack.pl`. Only what is named is touched: what a component `requires` (flexicorp: flexencoder, pando, fqs) is *said* when it is missing, and `--with-requires` installs it in the same run (only where missing or changed). The stack installer's own check covers the whole stack, so `install`/`update` skip it; `flexitools check` runs it.
 `--dry-run` prints the steps and stops.
 
 * **It brings itself up to date first.** `install` and `update` pull the flexitools-core checkout (fast-forward, as its owner) and, when its code or catalog differs from what is running, reinstall it and run the

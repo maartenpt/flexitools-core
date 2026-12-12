@@ -194,6 +194,8 @@ sub step { my $m = shift; say_("\n== $m\n"); }
 sub warn_ { push @WARNINGS, join( '', @_ ); say_( "  warning: ", @_, "\n" ); }
 sub fail {
 	my $m = shift;
+	# what was installed before this failed is recorded (the next run then skips it as unchanged instead of building it all again)
+	eval { save_manifest(); 1 } if defined &save_manifest;
 	my $out = "\n!!!! $m\n     full log: $LOG\n";
 	print $out;    # also with --cron: this is what cron mails
 	logline($out);
@@ -1688,7 +1690,11 @@ if ( $o{'fqs-admin'} ) {
 }
 
 # ── manifest ──────────────────────────────────────────────────────────────
-{
+# Written at the end of a run, and by fail() when a run stops half way: the components built so far are recorded (the others keep their earlier entries)
+my $SAVING = 0;
+sub save_manifest {
+	return if $SAVING || !%manifest;
+	$SAVING = 1;
 	my $mf = $MANIFEST;
 	make_path( dirname($mf) );
 	my %old;
@@ -1711,7 +1717,9 @@ if ( $o{'fqs-admin'} ) {
 	print $fh join( ",\n", @parts ), "\n  },\n  \"checkouts\": {" . join( ', ', @at ) . "}\n}\n";
 	close $fh;
 	rename "$mf.new-$$", $mf;
+	$SAVING = 0;
 }
+save_manifest();
 
 # a restart of this script after the pull updated it: the pulls the first part did
 if ( my $p = $ENV{TEITOK_STACK_PULLED} ) {
