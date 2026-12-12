@@ -37,6 +37,8 @@
 					$e['install'] = ( $e['install'] ?? "cli" ) == "user" ? "user" : "cli";
 					$e['update'] = ( $e['update'] ?? "cli" ) == "user" ? "user" : "cli";
 					if ( !empty($e['installer']) && !preg_match('#^[A-Za-z0-9_./-]+\.pl$#', $e['installer']) ) unset($e['installer']);
+					# the programs to probe: names and arguments of plain characters only (the arguments are put on a command line)
+					$e['probe'] = array_values(array_filter(is_array($e['probe'] ?? null) ? $e['probe'] : array(), function ( $x ) { return is_array($x) && preg_match('/^[A-Za-z0-9_.-]+$/', (string)( $x['name'] ?? "" )) && preg_match('/^[A-Za-z0-9 _.-]*$/', (string)( $x['args'] ?? "" )); }));
 					$cat[$e['name']] = $e;
 				};
 				break;
@@ -188,6 +190,46 @@
 			return array("version" => $mf['version'] ?? "", "commit" => preg_replace('/-dirty$/', "", $mf['commit'] ?? ""), "date" => substr($mf['installed'] ?? "", 0, 10), "layer" => $m[1]);
 		}
 
+		# Where TEITOK runs the program NAME from: array(path, where that came from): the setting bin/NAME, the folder defaults/base/bin ($bindir), else /usr/local/bin
+		# (flexicorp's own lookup when it is installed, so that this agrees with what flexicorp runs)
+		function fx_program_path ( $name ) {
+			if ( function_exists("tt_fc_bin_path") ) return tt_fc_bin_path($name);
+			$get = function ( $k ) { return function_exists("getset") ? trim((string)getset($k, "")) : ""; };
+			if ( ( $p = $get("bin/$name") ) !== "" ) return array($p, "bin/$name");
+			$dir = !empty($GLOBALS['bindir']) && is_string($GLOBALS['bindir']) ? $GLOBALS['bindir'] : $get("defaults/base/bin");
+			return $dir !== "" ? array(rtrim($dir, "/") . "/$name", "defaults/base/bin") : array("/usr/local/bin/$name", "default folder");
+		}
+
+		# Whether the programs of a catalog entry (its `probe`) are built and installed, as the web server's user: array(ok, version, text), or null when the entry has no probe.
+		# A program that is not an executable at its place, or that does not run, makes it not ok; an empty `args` only asks that the program is there.
+		function fx_probe ( $e ) {
+			if ( empty($e['probe']) ) return null;
+			$ok = true; $ver = ""; $parts = array();
+			foreach ( $e['probe'] as $x ) {
+				list($path, $from) = fx_program_path($x['name']);
+				if ( !is_file($path) || !is_executable($path) ) { $ok = false; $parts[] = $x['name'] . " is not at $path (from $from)"; continue; };
+				if ( trim($x['args']) === "" ) { $parts[] = $x['name'] . " is there ($path)"; continue; };
+				list($code, $line) = fx_run(escapeshellarg($path) . " " . trim($x['args']), 10);
+				if ( $code !== 0 ) { $ok = false; $parts[] = $x['name'] . " at $path does not run" . ( $line !== "" ? ": " . substr($line, 0, 100) : "" ); continue; };
+				if ( $ver === "" ) $ver = substr($line, 0, 80);
+				$parts[] = ( $line !== "" && stripos($line, $x['name']) === 0 ? substr($line, 0, 60) : $x['name'] . ( $line !== "" ? " " . substr($line, 0, 60) : "" ) ) . " ($path)";
+			};
+			return array($ok, $ver, implode("; ", $parts));
+		}
+
+		# What running the entry's programs says, added to the row: built and installed (its version), or why not; an entry without a probe and without a manifest says that the page cannot tell
+		function fx_probe_note ( $row, $e ) {
+			$pr = fx_probe($e);
+			if ( $pr === null ) {
+				if ( empty($e['manifest']) && empty($row['installed']) ) $row['status'] .= " (the checkout only: this page cannot tell whether it is built and installed)";
+				return $row;
+			};
+			if ( $pr[1] !== "" ) $row['version'] = $pr[1];
+			if ( $pr[0] ) $row['status'] .= "; built and installed: " . $pr[2];
+			else { $row['status'] .= "; not built or not installed: " . $pr[2]; $row['level'] = "warn"; };
+			return $row;
+		}
+
 		# One row of the overview for ENTRY: array(installed, checkout, status text, level ok|warn|bad|info, follows text)
 		function fx_overview_row ( $e, $gitfolder, $refresh = false ) {
 			$inst = fx_installed($e);
@@ -195,6 +237,7 @@
 			$row = array("entry" => $e, "installed" => $inst, "checkout" => $co, "status" => "", "level" => "info", "follows" => "", "version" => $inst['version'] ?? "", "needs" => "", "release" => "");
 			if ( !$co ) {
 				$row['status'] = $inst ? "installed, no checkout here" : "not installed";
+				if ( ( $pr = fx_probe($e) ) && $pr[0] ) { $row['status'] = "runs, no checkout here"; $row['level'] = "ok"; $row['version'] = $pr[1]; $row['status'] .= ": " . $pr[2]; }
 				return $row;
 			};
 			if ( $co['error'] !== "" ) { $row['status'] = $co['error']; $row['level'] = "warn"; return $row; };
@@ -214,7 +257,7 @@
 					else { $row['status'] = "a newer version is available ($relname " . substr($rel, 0, 7) . ")"; $row['level'] = "warn"; $row['needs'] = "pull"; };
 				};
 				if ( $co['dirty'] ) { $row['status'] .= "; the checkout has local changes"; $row['level'] = "warn"; };
-				if ( empty($e['manifest']) && !$inst ) $row['status'] .= " (the checkout only: this page cannot tell whether it is built and installed)";
+				$row = fx_probe_note($row, $e);
 				return $row;
 			};
 			$row['follows'] = $co['branch'] . ( $rem['branch'] !== "" && $rem['branch'] !== $co['branch'] ? " (the default is " . $rem['branch'] . ")" : "" );
@@ -231,7 +274,7 @@
 			if ( strpos($row['status'], "newer commits") !== false ) $row['needs'] = "pull";
 			if ( $inst && $inst['commit'] !== "" && strpos($co['sha'], $inst['commit']) !== 0 ) { if ( $row['needs'] === "" ) $row['needs'] = "install"; $row['status'] .= "; installed from " . $inst['commit'] . ", the checkout is at " . substr($co['sha'], 0, 7); if ( $row['level'] == "info" ) $row['level'] = "warn"; };
 			if ( $row['level'] == "info" ) $row['level'] = "ok";
-			if ( empty($e['manifest']) && !$inst ) $row['status'] .= " (the checkout only: this page cannot tell whether it is built and installed)";
+			$row = fx_probe_note($row, $e);
 			return $row;
 		}
 

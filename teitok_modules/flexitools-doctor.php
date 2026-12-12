@@ -1,7 +1,7 @@
 <?php
 	// flexitools-doctor: the same checks as the flexitools-admin page, from the command line, with the steps that need the server (the page leaves those out).
 	//
-	//   sudo -u www-data php flexitools-doctor.php [--shared DIR] [--modules DIR] [--root DIR] [--no-network] [--refresh]
+	//   sudo -u www-data php flexitools-doctor.php [--shared DIR] [--modules DIR] [--root DIR] [--only NAME] [--no-network] [--refresh]
 	//
 	// Run it as the web server's user: that is who has to be able to run the tools and write the folders (a check as root would say everything is fine).
 	// The layers come from the options, else from the environment (TT_SHARED, TT_MODULES, TT_GROUP, TT_ROOT), else from SetEnv in the TEITOK .htaccess.
@@ -12,7 +12,7 @@
 
 	$opt = array(); $args = array_slice($argv, 1);
 	for ( $i = 0; $i < count($args); $i++ ) {
-		if ( in_array($args[$i], array("--shared", "--modules", "--root", "--group")) ) $opt[substr($args[$i], 2)] = $args[++$i] ?? "";
+		if ( in_array($args[$i], array("--shared", "--modules", "--root", "--group", "--only")) ) $opt[substr($args[$i], 2)] = $args[++$i] ?? "";
 		else if ( in_array($args[$i], array("--no-network", "--refresh")) ) $opt[substr($args[$i], 2)] = 1;
 		else if ( $args[$i] == "-h" || $args[$i] == "--help" ) { $me = fopen(__FILE__, "r"); fgets($me); while ( ( $l = fgets($me) ) !== false && preg_match('#^\s*//#', $l) ) echo preg_replace('#^\s*// ?#', "", $l); exit(0); }
 		else { fwrite(STDERR, "flexitools-doctor: unknown option {$args[$i]} (see --help)\n"); exit(2); };
@@ -51,6 +51,7 @@
 	$worst = 0;
 	$status = fx_status();
 	if ( !$status ) echo "\nNo component descriptors found (Resources/flexitools/*.json in a layer): nothing was installed with one.\n";
+	if ( !empty($opt['only']) ) $status = array_intersect_key($status, array($opt['only'] => 1));
 	foreach ( $status as $name => $o ) {
 		list($d, $layer, $file, $checks, $st) = $o;
 		echo "\n== " . ( $d['title'] ?? $name ) . " [$st]\n";

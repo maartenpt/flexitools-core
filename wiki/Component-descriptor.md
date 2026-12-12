@@ -36,6 +36,25 @@ component is already installed. The page first shows the commits and files that 
 A component with `install: user` (and an `installer`) that is not installed yet can be installed from the page too: it is cloned from its known repository into the git folder (when the web server can write there), and its installer is run with `--modules DIR` (when the modules layer is writable) or `--shared DIR`. Once its repository is public that will be parallel-worlds (its entry waits under `unpublished` in `tools.json` until then), and today the TEITOK pages of flexipipe and flexasr (the Python package of a tool is always installed from the command line). Everything else in the catalog (the search stack, TEITOK itself, and geomap and lexistore once they are public) is listed, with its status, and installed from the command line.
 The output of each step goes to `log/flexitools-update-DATE.log` of the shared project, and the commit before the update is kept in `log/flexitools-previous-NAME.json`.
 
+## What `flexitools install|update|check NAME` relies on (convention, 2026-12-12)
+
+One command does the first installation, the update and the check of a component: clone the known repository into the git folder (kept pullable by its owner),
+install the Python package into the environment, make the plain command, install the TEITOK pages, check. It can only do that the same way for every repository
+when the repositories are the same in these respects, so this is the convention (the catalog entry in `tools.json` names what a repository has):
+
+1. **Repository:** `repo` is `owner/name` on GitHub or GitLab, in the catalog. The address is built from that, never taken from the command line.
+2. **A Python tool** installs with `pip install -e .` (editable: a `git pull` is an update), has a module that runs as `python -m COMMAND`, answers `--version`, and has
+   flexitools-core as its one dependency that is not on PyPI (the command installs that first, from its checkout). `command` in the catalog is COMMAND.
+3. **TEITOK pages** are in a flat `teitok_modules/`, installed by `teitok_modules/install-NAME.pl` (`installer` in the catalog) which takes `--shared DIR` or `--modules DIR`,
+   `--user USER`, `--keep-old` and `--dry-run`, and writes the manifest `Resources/NAME-teitok.json` (`manifest` in the catalog); the descriptor `flexitools.json` says how to check it.
+4. **Only what is built from source and needs root** (pando, fqs, flexencoder, xmlindexer, the stack around flexicorp) goes through `install-stack.pl` (`stack` in the catalog). A repository
+   that needs no build does not get an entry there.
+
+Where a repository differs today, the catalog carries the difference so that nothing breaks, and the repository is brought into line when it is next worked on:
+installer names `install-teitok-modules.pl` (flexipipe), `install-teitok-ui.pl` (flexicorp), `install-lex.pl` (lexistore) instead of `install-NAME.pl`; manifest names
+`flexipipe-teitok-modules`, `flexalign-teitok-modules`, `xmlindexer-teitok-modules`, `parallel-worlds-modules`, `flexicorp-teitok-ui`, `geomap`, `lex-teitok` instead of `NAME-teitok`
+(a renamed manifest is read under both names for one release). flexiconv and xmltokenizer have no TEITOK pages yet (flexiconv: see its `dev/REPO-TODO.md`).
+
 ## The command-line check
 
     sudo -u www-data php teitok_modules/flexitools-doctor.php [--shared DIR] [--modules DIR] [--root DIR] [--no-network] [--refresh]

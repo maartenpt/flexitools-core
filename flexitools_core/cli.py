@@ -10,6 +10,15 @@ from . import __version__, directory
 from .util import human
 
 
+def where(p) -> None:
+    """Where things are, for install/update/check: the defaults come from the TEITOK installation and the stack's manifest."""
+    p.add_argument("--git-folder", default="", help="where the checkouts are (default: the stack's git folder, /home/git)")
+    p.add_argument("--venv", default="", help="the Python environment of the tool (default: the one recorded for it, FLEXITOOLS_VENV, else TEITOK's own)")
+    p.add_argument("--shared", default="", help="TEITOK's shared project (default: TT_SHARED of the installation)")
+    p.add_argument("--modules", default="", help="TEITOK's modules layer (default: TT_MODULES of the installation)")
+    p.add_argument("--dry-run", action="store_true", help="print the steps and do nothing")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flexitools", description="The directory of the flexi* tools and what they share")
     ap.add_argument("--version", action="version", version=f"flexitools {__version__}")
@@ -21,13 +30,17 @@ def main(argv=None) -> int:
     p.add_argument("--no-run", action="store_true", help="do not start the commands (--help), only look")
     p = sub.add_parser("settings", help="where each tool's command is, which Python it runs, and the variables that change that")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("install", help="install a plain command for a tool")
-    p.add_argument("what", choices=("wrapper",))
-    p.add_argument("tool", help="the tool (its package must be installed in the venv)")
+    p = sub.add_parser("install", help="install a component (clone, install, check), or `install wrapper TOOL`: a plain command for a tool")
+    p.add_argument("what", help="a component of the family (flexitools list --all), or `wrapper`")
+    p.add_argument("tool", nargs="?", help="with `wrapper`: the tool (its package must be installed in the venv)")
     p.add_argument("--path")
-    p.add_argument("--venv")
     p.add_argument("--force", action="store_true")
     p.add_argument("--add-to-path", dest="add_path", action="store_true", default=None, help="put the directory on the PATH in the shell's startup file when it is not there (asked when interactive)")
+    for verb, text in (("update", "bring an installed component up to date (pull its checkout, reinstall, check)"), ("check", "check an installed component (the tool answers, TEITOK's checks as the web user)")):
+        q = sub.add_parser(verb, help=text)
+        q.add_argument("name", help="the component")
+        where(q)
+    where(p)
     a = ap.parse_args(argv)
     if a.cmd == "list":
         ts = directory.tools()
@@ -57,9 +70,15 @@ def main(argv=None) -> int:
         else:
             print(settings.render(info))
         return 0
-    if a.cmd == "install":
+    if a.cmd == "install" and a.what == "wrapper":
+        if not a.tool:
+            ap.error("install wrapper needs the tool")
         from .launcher import install
         return install(a.tool, a.path, a.venv, a.force, add_path=a.add_path)
+    if a.cmd in ("install", "update", "check"):
+        from . import manage
+        name = a.what if a.cmd == "install" else a.name
+        return manage.main(a.cmd, name, dry_run=a.dry_run, gitdir=a.git_folder, venv=a.venv, shared=a.shared, modules=a.modules)
     return 0
 
 

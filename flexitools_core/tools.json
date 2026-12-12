@@ -1,5 +1,5 @@
 {
- "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK). `host` (default github.com; only github.com and gitlab.com are ever used) and `remotes` (every address that counts as the same repository, as host/owner/name; default: the owners above) are for the entries that live elsewhere, like TEITOK; `root: ttroot` means the checkout is the TEITOK root, not a folder of the git folder; `manage` is the TEITOK action that manages it. `update: user` (with `installer`, the component's own installer, relative to its checkout) means the admin page may bring an installed component up to date: a fast-forward pull of the checkout's own branch, then that installer, as the web server's user. Everything else is updated from the command line.",
+ "comment": "The family of flexi* tools and the components they use. `tools` are Python tools (installed ones register themselves in the entry point group flexitools.tools); `components` are the rest (the stack, the shared base). `repo` is owner/name on GitHub, the one place a component may be installed from: the TEITOK admin page (flexitools-admin) builds the address from it, and treats the owners in `owners` as the same repository. `install`: `user` = the admin page may install and update it (files that need no root); `cli` = command line only. `manifest` is the name of the installer's manifest in Resources/ (what version is installed in this TEITOK). `host` (default github.com; only github.com and gitlab.com are ever used) and `remotes` (every address that counts as the same repository, as host/owner/name; default: the owners above) are for the entries that live elsewhere, like TEITOK; `root: ttroot` means the checkout is the TEITOK root, not a folder of the git folder; `manage` is the TEITOK action that manages it. `update: user` (with `installer`, the component's own installer, relative to its checkout) means the admin page may bring an installed component up to date: a fast-forward pull of the checkout's own branch, then that installer, as the web server's user. Everything else is updated from the command line. `probe` (programs with no manifest): the programs to run, found where TEITOK's settings put them (bin/NAME, defaults/base/bin, else /usr/local/bin), with the arguments that make them print their version (empty: only check that they are there); that is how the overview tells that a component is built and installed. `stack` (the components install-stack.pl builds and installs: its --only name) are handled by that script; `flexitools install|update|check NAME` does the others itself from `installer`, `command` and `repo` (see manage.py).",
  "tools": [
   {
    "name": "flexiconv",
@@ -28,7 +28,8 @@
    "command": "flexalign",
    "repo": "ufal/flexalign",
    "manifest": "flexalign-teitok-modules",
-   "install": "cli"
+   "install": "cli",
+   "installer": "teitok_modules/install-flexalign.pl"
   },
   {
    "name": "flexasr",
@@ -48,7 +49,8 @@
    "command": "flexocr",
    "repo": "maartenpt/flexocr",
    "manifest": "flexocr-teitok",
-   "install": "cli"
+   "install": "cli",
+   "installer": "teitok_modules/install-flexocr.pl"
   },
   {
    "name": "xmltokenizer",
@@ -76,7 +78,8 @@
    ],
    "root": "ttroot",
    "manage": "sharedadmin",
-   "install": "cli"
+   "install": "cli",
+   "stack": "teitok"
   },
   {
    "name": "flexitools",
@@ -86,7 +89,8 @@
    "manifest": "flexitools-teitok",
    "install": "cli",
    "update": "user",
-   "installer": "teitok_modules/install-flexitools.pl"
+   "installer": "teitok_modules/install-flexitools.pl",
+   "stack": "flexitools"
   },
   {
    "name": "flexicorp",
@@ -94,28 +98,54 @@
    "does": "multi-engine corpus search for TEITOK (Pando, CWB, Manatee, PML-TQ)",
    "repo": "ufal/flexicorp",
    "manifest": "flexicorp-teitok-ui",
-   "install": "cli"
+   "install": "cli",
+   "stack": "flexicorp"
   },
   {
    "name": "pando",
    "task": "search",
    "does": "the Pando corpus engine: index and queries, including dependency queries",
    "repo": "ufal/pando",
-   "install": "cli"
+   "install": "cli",
+   "probe": [
+    {
+     "name": "pando",
+     "args": "--version"
+    },
+    {
+     "name": "pando-index",
+     "args": "--version"
+    }
+   ],
+   "stack": "pando"
   },
   {
    "name": "fqs",
    "task": "search",
    "does": "FQS: the query and reindex service in front of the engines",
    "repo": "ufal/fqs",
-   "install": "cli"
+   "install": "cli",
+   "probe": [
+    {
+     "name": "fqs",
+     "args": "--version"
+    }
+   ],
+   "stack": "fqs"
   },
   {
    "name": "flexencoder",
    "task": "index",
    "does": "TEITOK XML to CWB, Pando and xidx indexes",
    "repo": "ufal/flexencoder",
-   "install": "cli"
+   "install": "cli",
+   "probe": [
+    {
+     "name": "flexencoder",
+     "args": ""
+    }
+   ],
+   "stack": "flexencoder"
   },
   {
    "name": "xmlindexer",
@@ -123,7 +153,14 @@
    "does": "byte-range index of XML files: fast access to very large files, and the XML search pages",
    "repo": "maartenpt/xmlindexer",
    "manifest": "xmlindexer-teitok-modules",
-   "install": "cli"
+   "install": "cli",
+   "probe": [
+    {
+     "name": "xmlindexer",
+     "args": "version"
+    }
+   ],
+   "stack": "xmlindexer"
   }
  ],
  "unpublished_comment": "Not read by anything: entries for repositories that are not public yet. Move one into `components` when its repository exists (the owner is maartenpt for now).",

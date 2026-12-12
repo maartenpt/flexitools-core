@@ -1,0 +1,312 @@
+"""``flexitools install|update|check NAME``: clone, install and check a component of the family.
+
+What it does for a component of the catalog (``tools.json``):
+
+* the stack components (``stack`` in the catalog: flexicorp, pando, fqs, flexencoder, xmlindexer, flexitools, teitok) are handed to
+  ``install/install-stack.pl --only NAME``, which already knows how to build them;
+* every other one is done here: the checkout in the git folder (cloned from the known repository, kept pullable by its owner),
+  the Python package in the environment (editable, so a pull is an update), the plain command, its TEITOK pages (the repository's own
+  installer, with fixed arguments) and a check (the tool answers; the TEITOK checks of ``flexitools-doctor.php``, as the web user).
+
+A plan is made first (``--dry-run`` prints it and stops); then the steps run in order and the first failing one stops the rest.
+Nothing here takes a repository address from the command line: the address is built from the catalog.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+
+from . import environments
+
+HOSTS = ("github.com", "gitlab.com")
+HTACCESS = ("/var/www/html/teitok/.htaccess", "/srv/www/htdocs/teitok/.htaccess", "/Library/WebServer/Documents/teitok/.htaccess", "/var/www/localhost/htdocs/teitok/.htaccess")
+NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+class ManageError(RuntimeError):
+    pass
+
+
+@dataclass
+class Step:
+    title: str
+    argv: list = field(default_factory=list)      # the command, or
+    call: Optional[Callable[[], None]] = None     # a function to call instead
+    user: str = ""                                 # run as this user (only when we are root)
+    cwd: Optional[Path] = None
+    fatal: bool = True                             # a failing step stops the rest
+
+
+# ---------------------------------------------------------------- the catalog
+
+def catalog() -> dict[str, dict]:
+    from importlib import resources
+    d = json.loads(resources.files("flexitools_core").joinpath("tools.json").read_text(encoding="utf-8"))
+    out = {}
+    for e in list(d.get("tools", [])) + list(d.get("components", [])):
+        m = re.match(r"^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$", e.get("repo", ""))
+        host = e.get("host", "github.com")
+        if not e.get("name") or not m or host not in HOSTS:
+            continue
+        e = dict(e)
+        e["url"] = f"https://{host}/{m.group(1)}/{m.group(2)}.git"
+        e["checkout"] = m.group(2)
+        e["remotes"] = [x.lower() for x in e.get("remotes", [])] or [f"{host}/{o}/{m.group(2)}".lower() for o in ("ufal", "maartenpt")]
+        out[e["name"]] = e
+    return out
+
+
+def remote_key(url: str) -> str:
+    m = re.match(r"^(?:https?://(?:[^@/]+@)?|git@|ssh://git@)(github\.com|gitlab\.com)[/:]([^/\s:]+)/([^/\s]+?)(?:\.git)?/?$", url.strip(), re.I)
+    return f"{m.group(1)}/{m.group(2)}/{m.group(3)}".lower() if m else ""
+
+
+# ---------------------------------------------------------------- where things are
+
+def git_folder(given: str = "") -> Path:
+    if given:
+        return Path(given)
+    mf = Path(os.environ.get("TEITOK_STACK_MANIFEST", "/usr/local/share/teitok-stack/manifest.json"))
+    if mf.is_file():
+        try:
+            g = json.loads(mf.read_text()).get("git_folder")
+            if g and Path(g).is_dir():
+                return Path(g)
+        except (OSError, ValueError):
+            pass
+    for d in ("/home/git", "/Users/Shared/git"):
+        if Path(d).is_dir():
+            return Path(d)
+    raise ManageError("no git folder found: pass --git-folder")
+
+
+def teitok_var(var: str) -> str:
+    v = os.environ.get(var, "")
+    if v:
+        return v
+    for ht in HTACCESS:
+        try:
+            for line in Path(ht).read_text().splitlines():
+                m = re.match(rf"^\s*SetEnv\s+{var}\s+(\S+)", line)
+                if m:
+                    return m.group(1)
+        except OSError:
+            continue
+    return ""
+
+
+def layer(shared: str = "", modules: str = "") -> tuple[str, str]:
+    """(flag, folder) where the TEITOK pages go: the modules layer when there is one, else the shared project."""
+    modules = modules or teitok_var("TT_MODULES")
+    shared = shared or teitok_var("TT_SHARED")
+    if modules and Path(modules).is_dir():
+        return "--modules", modules.rstrip("/")
+    if shared and Path(shared).is_dir():
+        return "--shared", shared.rstrip("/")
+    raise ManageError("cannot tell where TEITOK's shared project is: pass --shared DIR (or --modules DIR)")
+
+
+def owner_of(path: Path) -> str:
+    return pwd.getpwuid(path.stat().st_uid).pw_name
+
+
+def venv_for(name: str, given: str, shared: str) -> Path:
+    """The environment a tool is installed in: the given one, the one recorded for it, FLEXITOOLS_VENV, else TEITOK's own (Resources/venv of the shared project)."""
+    for v in (given, environments.venv_of(name), os.environ.get("FLEXITOOLS_VENV", "")):
+        if v and (Path(v) / "bin" / "python").exists():
+            return Path(v)
+    s = shared or teitok_var("TT_SHARED")
+    if s and (Path(s) / "Resources" / "venv" / "bin" / "python").exists():
+        return Path(s) / "Resources" / "venv"
+    raise ManageError(f"no Python environment for {name}: pass --venv DIR (the one TEITOK runs it from)")
+
+
+# ---------------------------------------------------------------- git
+
+def git(args: list, cwd: Optional[Path] = None) -> tuple[int, str]:
+    p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
+    return p.returncode, (p.stdout or p.stderr).strip()
+
+
+def checkout_state(d: Path, e: dict) -> dict:
+    """The checkout of a component: {exists, branch ('' = detached), release (what a detached one follows), origin_ok, dirty}."""
+    if not (d / ".git").exists():
+        return {"exists": False}
+    s = {"exists": True}
+    s["branch"] = git(["symbolic-ref", "-q", "--short", "HEAD"], d)[1] if git(["symbolic-ref", "-q", "HEAD"], d)[0] == 0 else ""
+    s["origin_ok"] = remote_key(git(["config", "--get", "remote.origin.url"], d)[1]) in e["remotes"]    # as written, not as rewritten by a url.insteadOf
+    s["dirty"] = git(["status", "--porcelain", "--untracked-files=no"], d)[1] != ""
+    return s
+
+
+def follow_target(d: Path, state: dict) -> str:
+    """What an update moves a checkout to: its own branch's remote, or (detached) the repository's `stable` branch, else its default branch."""
+    if state["branch"]:
+        return f"origin/{state['branch']}"
+    if git(["rev-parse", "--verify", "-q", "origin/stable"], d)[0] == 0:
+        return "origin/stable"
+    code, ref = git(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], d)
+    return ref if code == 0 and ref else "origin/main"
+
+
+# ---------------------------------------------------------------- the plan
+
+def stack_script(base: Path) -> Optional[Path]:
+    for p in (Path(__file__).resolve().parent.parent / "install" / "install-stack.pl", base / "flexitools-core" / "install" / "install-stack.pl"):
+        if p.is_file():
+            return p
+    return None
+
+
+def plan(name: str, what: str, *, gitdir: str = "", venv: str = "", shared: str = "", modules: str = "") -> list[Step]:
+    cat = catalog()
+    if name not in cat:
+        raise ManageError(f"unknown component {name!r} (known: {', '.join(sorted(cat))})")
+    e = cat[name]
+    base = git_folder(gitdir)
+    if e.get("stack"):
+        return plan_stack(e, what, base)
+    return plan_generic(e, what, base, venv, shared, modules, cat)
+
+
+def plan_stack(e: dict, what: str, base: Path) -> list[Step]:
+    script = stack_script(base)
+    if not script:
+        raise ManageError("install-stack.pl was not found (it is in the install/ folder of flexitools-core)")
+    if what == "check":
+        return [Step("check the stack", ["perl", str(script.with_name("check-stack.pl"))], fatal=False)]
+    return [Step(f"{what} {e['name']} with the stack installer", ["perl", str(script), "--only", e["stack"], *(["--force", e["stack"]] if what == "install" else [])])]
+
+
+def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict) -> list[Step]:
+    name = e["name"]
+    d = base / e["checkout"]
+    st = checkout_state(d, e)
+    steps: list[Step] = []
+    root = os.geteuid() == 0
+    if what != "check":
+        steps += source_steps(e, what, d, st, base, root)
+        if e.get("command"):
+            steps += python_steps(e, d, base, venv, shared, cat, root)
+        if e.get("installer"):
+            steps += pages_steps(e, d, shared, modules)
+    steps += check_steps(e, venv, shared, modules)
+    return steps
+
+
+def source_steps(e: dict, what: str, d: Path, st: dict, base: Path, root: bool) -> list[Step]:
+    if not st["exists"]:
+        if what == "update":
+            raise ManageError(f"{e['name']} is not installed here (no checkout at {d}): use install")
+        steps = [Step(f"clone {e['url']}", ["git", "clone", "-q", e["url"], str(d)])]
+        if root and base.exists():
+            owner = owner_of(base)
+            if owner != "root":
+                steps.append(Step(f"give the checkout to {owner} (so that it can be pulled by that user)", ["chown", "-R", owner, str(d)]))
+        return steps
+    if not st["origin_ok"]:
+        raise ManageError(f"the checkout {d} does not come from the known repository ({e['repo']}): left alone")
+    if what == "install" or not st["exists"]:
+        return []
+    if st["dirty"]:
+        raise ManageError(f"the checkout {d} has local changes: left alone")
+    who = owner_of(d) if root else ""
+    target = follow_target(d, st)
+    git(["fetch", "-q", "origin"], d)
+    if git(["merge-base", "--is-ancestor", "HEAD", target], d)[0] != 0:
+        raise ManageError(f"{target} is not a straight continuation of the checkout {d} (it has commits of its own): that needs a hand")
+    if st["branch"]:
+        return [Step(f"pull {st['branch']} (fast-forward only)", ["git", "pull", "-q", "--ff-only", "origin", st["branch"]], user=who, cwd=d)]
+    return [Step(f"move the checkout to {target} (it follows the release)", ["git", "checkout", "-q", "--detach", target], user=who, cwd=d)]
+
+
+def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict, root: bool) -> list[Step]:
+    v = venv_for(e["name"], venv, shared)
+    py = str(v / "bin" / "python")
+    who = owner_of(v) if root else ""
+    steps = []
+    has_base = subprocess.run([py, "-c", "import flexitools_core"], capture_output=True).returncode == 0
+    core = base / cat["flexitools"]["checkout"]
+    if not has_base:
+        if not (core / ".git").exists():
+            raise ManageError(f"{e['name']} needs flexitools-core in {v}, and there is no checkout of it at {core}: run flexitools install flexitools first")
+        steps.append(Step("flexitools-core into the environment (it is not on PyPI)", [py, "-m", "pip", "install", "-q", "-e", str(core)], user=who))
+    steps.append(Step(f"{e['name']} into {v} (editable: a pull is an update)", [py, "-m", "pip", "install", "-q", "-e", str(d)], user=who))
+    steps.append(Step(f"plain command {e['command']}", call=lambda: make_wrapper(e["command"], v), fatal=False))
+    return steps
+
+
+def make_wrapper(tool: str, venv: Path) -> None:
+    from .launcher import install
+    install(tool, None, str(venv), False, add_path=False)
+
+
+def pages_steps(e: dict, d: Path, shared: str, modules: str) -> list[Step]:
+    flag, folder = layer(shared, modules)
+    who = owner_of(Path(folder)) if os.geteuid() == 0 else ""
+    argv = ["perl", e["installer"], flag, folder, "--keep-old"] + (["--user", who] if who and who != "root" else [])
+    return [Step(f"TEITOK pages of {e['name']} into {folder}", argv, cwd=d)]
+
+
+def check_steps(e: dict, venv: str, shared: str, modules: str) -> list[Step]:
+    steps = []
+    try:
+        if e.get("command"):
+            v = venv_for(e["name"], venv, shared)
+            steps.append(Step(f"{e['command']} answers", [str(v / "bin" / "python"), "-m", e["command"], "--version"], fatal=False))
+        flag, folder = layer(shared, modules)
+        php = Path(folder) / "Sources" / "flexitools-doctor.php"
+        if not php.is_file():
+            php = Path(__file__).resolve().parent.parent / "teitok_modules" / "flexitools-doctor.php"
+        who = owner_of(Path(folder)) if os.geteuid() == 0 else ""
+        steps.append(Step("TEITOK's checks, as the web user", ["php", str(php), flag, folder, "--no-network", "--only", e["name"]], user=who if who != "root" else "", fatal=False))
+    except ManageError as x:
+        steps.append(Step(f"checks skipped: {x}", call=lambda: None, fatal=False))
+    return steps
+
+
+# ---------------------------------------------------------------- running it
+
+def argv_of(s: Step) -> list:
+    if s.user and os.geteuid() == 0 and s.user != "root":
+        return ["sudo", "-n", "-u", s.user, *s.argv]
+    return s.argv
+
+
+def run(steps: list[Step], dry: bool = False, out: Callable[[str], None] = print) -> int:
+    for i, s in enumerate(steps, 1):
+        shown = " ".join(argv_of(s)) if s.argv else "(in this process)"
+        out(f"[{i}/{len(steps)}] {s.title}\n      $ {shown}")
+        if dry:
+            continue
+        if s.call:
+            try:
+                s.call()
+            except Exception as x:   # a wrapper that cannot be made is a warning, not the end of an installation
+                out(f"      !! {x}")
+                if s.fatal:
+                    return 1
+            continue
+        code = subprocess.run(argv_of(s), cwd=s.cwd).returncode
+        if code != 0:
+            out(f"      !! exit {code}" + ("" if s.fatal else " (continuing)"))
+            if s.fatal:
+                return code
+    return 0
+
+
+def main(what: str, name: str, *, dry_run: bool = False, **where) -> int:
+    try:
+        steps = plan(name, what, **where)
+    except ManageError as x:
+        print(f"flexitools {what} {name}: {x}", file=sys.stderr)
+        return 2
+    return run(steps, dry_run)
