@@ -817,7 +817,8 @@ sub edge_branch_of {
 # branch (a checkout on a branch of its own keeps following it; one detached, on `stable` (a
 # fresh clone where that is the remote's default) or on main/master goes to the edge branch);
 # on stable the remote's `stable` branch, checked out detached (so that a release moved back
-# is followed too); a repository without one is left as it is
+# is followed too; a checkout that sits on a branch of its own, like dev, is not moved: it is pulled);
+# a repository without one is left as it is
 sub ref_for {
 	my $c = shift;
 	return $REF{$c} if $REF{$c} ne '';
@@ -838,6 +839,10 @@ sub ref_for {
 	} if $CHANNEL eq 'edge';
 	return sub {
 		my $dir = shift;
+		# a checkout on a branch of its own (dev, or any other that is not a release branch) was put there on purpose: it stays and is pulled,
+		# whatever the channel. Only a detached checkout (what this installer leaves on a release) or one on a release branch moves with the release.
+		my $on = git_in( $dir, 'rev-parse', '--abbrev-ref', 'HEAD' );
+		return '' if $on ne 'HEAD' && $on !~ /^(?:stable|main|master)$/;
 		# `stable` while it exists (during the move to main = released it moves with main); then
 		# `main` in a repository that develops on `dev`
 		return 'origin/stable' if git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/stable' ) ne '';

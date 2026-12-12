@@ -2,7 +2,7 @@
 
 What it does for a component of the catalog (``tools.json``):
 
-* the stack components (``stack`` in the catalog: flexicorp, pando, fqs, flexencoder, xmlindexer, flexitools, teitok) are handed to
+* the stack components (``stack`` in the catalog: flexicorp, pando, fqs, flexencoder, xmlindexer, teitok) are handed to
   ``install/install-stack.pl --only NAME``, which already knows how to build them;
 * every other one is done here: the checkout in the git folder (cloned from the known repository, kept pullable by its owner),
   the Python package in the environment (editable, so a pull is an update), the plain command, its TEITOK pages (the repository's own
@@ -184,11 +184,7 @@ def plan_stack(e: dict, what: str, base: Path) -> list[Step]:
         raise ManageError("install-stack.pl was not found (it is in the install/ folder of flexitools-core)")
     if what == "check":
         return [Step("check the stack", ["perl", str(script.with_name("check-stack.pl"))], fatal=False)]
-    steps = [Step(f"{what} {e['name']} with the stack installer", ["perl", str(script), "--only", e["stack"], *(["--force", e["stack"]] if what == "install" else [])])]
-    if e.get("selfinstall"):     # the command is an installed copy of its checkout (install.sh pip-installs it): a pull alone would leave it as it was
-        who = owner_of(Path(sys.prefix)) if os.geteuid() == 0 else ""
-        steps.append(Step("this command's own copy, from the updated checkout", [sys.executable, "-m", "pip", "install", "-q", "--upgrade", str(base / e["checkout"])], user=who if who != "root" else ""))
-    return steps
+    return [Step(f"{what} {e['name']} with the stack installer", ["perl", str(script), "--only", e["stack"], *(["--force", e["stack"]] if what == "install" else [])])]
 
 
 def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules: str, cat: dict) -> list[Step]:
@@ -201,6 +197,8 @@ def plan_generic(e: dict, what: str, base: Path, venv: str, shared: str, modules
         steps += source_steps(e, what, d, st, base, root)
         if e.get("command"):
             steps += python_steps(e, d, base, venv, shared, cat, root)
+        if e.get("selfinstall"):
+            steps += self_steps(d, root)
         if e.get("installer"):
             steps += pages_steps(e, d, shared, modules)
     steps += check_steps(e, venv, shared, modules)
@@ -247,6 +245,12 @@ def python_steps(e: dict, d: Path, base: Path, venv: str, shared: str, cat: dict
     steps.append(Step(f"{e['name']} into {v} (editable: a pull is an update)", [py, "-m", "pip", "install", "-q", "-e", str(d)], user=who))
     steps.append(Step(f"plain command {e['command']}", call=lambda: make_wrapper(e["command"], v), fatal=False))
     return steps
+
+
+def self_steps(d: Path, root: bool) -> list[Step]:
+    """The command is an installed copy of its checkout (install.sh pip-installs it): a pull alone would leave it as it was, so it is reinstalled into its own environment."""
+    who = owner_of(Path(sys.prefix)) if root else ""
+    return [Step("this command's own copy, from the checkout", [sys.executable, "-m", "pip", "install", "-q", "--upgrade", str(d)], user=who if who != "root" else "")]
 
 
 def make_wrapper(tool: str, venv: Path) -> None:
