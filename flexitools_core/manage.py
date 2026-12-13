@@ -139,8 +139,23 @@ def venv_for(name: str, given: str, shared: str) -> Path:
 
 # ---------------------------------------------------------------- git
 
+def git_argv(args: list, cwd: Optional[Path] = None) -> tuple[list, Optional[str]]:
+    """The command that runs git for a checkout, and the folder to run it from. Never write as the wrong user: as root, git in a checkout that belongs to the web user is run AS that user
+    (a fetch or an index refresh by root leaves a root-owned .git/FETCH_HEAD or index that the owner's own pull then cannot open, and root is refused such a repository as `dubious
+    ownership` anyway); and no optional locks, so that a read (status) never rewrites the index."""
+    if cwd is not None and os.geteuid() == 0:
+        try:
+            owner = owner_of(Path(cwd))
+        except (OSError, KeyError):
+            owner = "root"
+        if owner != "root":
+            return ["sudo", "-n", "-u", owner, "git", "--no-optional-locks", "-C", str(cwd), *args], "/"
+    return ["git", "--no-optional-locks", *args], (str(cwd) if cwd is not None else None)
+
+
 def git(args: list, cwd: Optional[Path] = None) -> tuple[int, str]:
-    p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
+    argv, where = git_argv(args, cwd)
+    p = subprocess.run(argv, cwd=where, capture_output=True, text=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
     return p.returncode, (p.stdout or p.stderr).strip()
 
 

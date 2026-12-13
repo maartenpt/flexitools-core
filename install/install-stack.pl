@@ -683,7 +683,7 @@ for my $t (qw(git make cmake)) { fail("$t not found; install it or drop --no-dep
 # ── sources ─────────────────────────────────────────────────────────────────
 sub owner_of { my $p = shift; my $u = getpwuid( ( stat($p) )[4] ); return $u // 'root'; }
 
-sub git_in { my ( $dir, @a ) = @_; return capture( cmdline( 'git', '-C', $dir, @a ) ); }
+sub git_in { my ( $dir, @a ) = @_; return capture( cmdline( 'git', '--no-optional-locks', '-C', $dir, @a ) ); }    # reads, as root, in checkouts that belong to the web user: no optional locks, so a status never rewrites the index as root
 
 # git pull --ff-only of an existing checkout, as its owner; says what it brought or why not
 my %PULLED;    # checkout => "before -> after", for the summary
