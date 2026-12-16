@@ -51,7 +51,7 @@ when the repositories are the same in these respects, so this is the convention 
    that needs no build does not get an entry there.
 
 Where a repository differs today, the catalog carries the difference so that nothing breaks, and the repository is brought into line when it is next worked on:
-installer names `install-teitok-modules.pl` (flexipipe), `install-teitok-ui.pl` (flexicorp), `install-lex.pl` (lexistore) instead of `install-NAME.pl`; manifest names
+installer names `install-teitok-modules.pl` (flexipipe), `install-teitok-ui.pl` (flexicorp) instead of `install-NAME.pl`; manifest names
 `flexipipe-teitok-modules`, `flexalign-teitok-modules`, `xmlindexer-teitok-modules`, `parallel-worlds-modules`, `flexicorp-teitok-ui`, `geomap`, `lex-teitok` instead of `NAME-teitok`
 (a renamed manifest is read under both names for one release). flexiconv and xmltokenizer have no TEITOK pages yet (flexiconv: see its `dev/REPO-TODO.md`).
 

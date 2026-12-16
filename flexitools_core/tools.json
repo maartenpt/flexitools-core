@@ -165,7 +165,7 @@
    "repo": "ufal/lexistore",
    "manifest": "lex-teitok",
    "install": "cli",
-   "installer": "teitok_modules/install-lex.pl",
+   "installer": "teitok_modules/install-lexistore.pl",
    "actions": [
     {
      "action": "lexsearch",
