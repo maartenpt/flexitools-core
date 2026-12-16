@@ -1,0 +1,47 @@
+/* flexitools-ui: the look the interfaces of the flexi* tools share (spoken-edit, tierview, and the editors that follow). Classes fx-*, colours in
+   variables, so that a tool restyles by setting the variables on its own root element (.fx-app). Components: flexitools-ui*.js (FX). */
+.fx-app { --fx-accent: #1f6feb; --fx-accent-soft: #eef3ff; --fx-accent-pale: #e3edff; --fx-error: #c62828; --fx-ok: #2e7d32; --fx-warn: #b26a00; --fx-dirty: #fff3cd; --fx-dirty-line: #d4a017;
+	--fx-soft: #f4f6f8; --fx-line: #ddd; --fx-line-strong: #bbb; --fx-muted: #777; font-family: system-ui, sans-serif; outline: none; }
+.fx-app:fullscreen { background: #fff; overflow: auto; padding: 0 14px 14px; box-sizing: border-box; }
+.fx-app:-webkit-full-screen { background: #fff; overflow: auto; padding: 0 14px 14px; box-sizing: border-box; }
+
+/* the toolbar: sticky, buttons in a row, a thin separator, a stretch that pushes the rest to the right */
+.fx-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; background: #fff; border-bottom: 1px solid var(--fx-line); }
+.fx-btn, .fx-bar button, .fx-bar .fx-link { font: inherit; padding: 2px 9px; border: 1px solid var(--fx-line-strong); background: var(--fx-soft); border-radius: 4px; cursor: pointer; color: inherit; text-decoration: none; }
+.fx-btn:hover:not(:disabled), .fx-bar button:hover:not(:disabled), .fx-bar .fx-link:hover { border-color: var(--fx-accent); background: var(--fx-accent-soft); }
+.fx-btn:disabled, .fx-bar button:disabled { opacity: .45; cursor: default; }
+.fx-btn.fx-dirty, .fx-bar button.fx-dirty { background: var(--fx-dirty); border-color: var(--fx-dirty-line); font-weight: 600; }
+.fx-btn.fx-pressed, .fx-bar button.fx-pressed, .fx-btn.fx-on { background: var(--fx-accent-pale); border-color: var(--fx-accent); }
+.fx-sep { width: 1px; height: 1.4em; background: #ccc; }
+.fx-grow { flex: 1; }
+.fx-note { color: var(--fx-error); font-size: 92%; }
+.fx-bar a:not(.fx-link) { color: var(--fx-accent); text-decoration: none; }
+
+/* the line of messages under the toolbar */
+.fx-msg { min-height: 1.5em; padding: 3px 0; font-size: 92%; color: #555; }
+.fx-msg.fx-error { color: var(--fx-error); }
+.fx-msg.fx-ok { color: var(--fx-ok); }
+.fx-msg.fx-warn { color: var(--fx-warn); }
+.fx-msg.fx-info { color: #666; }
+
+/* a speaker, as a coloured pill */
+.fx-who { color: #fff; border: 0; border-radius: 10px; font-size: 80%; padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a floating window: dragged by its title, closed with × (FX.panel) */
+.fx-panel { position: fixed; z-index: 100000; width: 340px; max-width: calc(100vw - 16px); max-height: 75vh; display: flex; flex-direction: column; background: #fff; border: 1px solid #b8b8b8; border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.25); font-size: 90%; font-family: system-ui, sans-serif; }
+.fx-panel[hidden] { display: none; }
+.fx-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 6px 5px 10px; background: var(--fx-soft, #f4f6f8); border-bottom: 1px solid #ccc; border-radius: 6px 6px 0 0; cursor: move; user-select: none; touch-action: none; font-weight: 600; }
+.fx-panel-head button { font: inherit; border: 0; background: transparent; cursor: pointer; padding: 0 6px; font-size: 130%; line-height: 1; }
+.fx-panel-body { overflow: auto; padding: 4px 10px 10px; }
+.fx-title { margin: 8px 0 3px; color: var(--fx-muted, #777); font-size: 85%; text-transform: uppercase; letter-spacing: .04em; }
+.fx-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.fx-row button { font: inherit; display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border: 1px solid var(--fx-line-strong, #bbb); background: var(--fx-soft, #f4f6f8); border-radius: 4px; cursor: pointer; }
+.fx-row button:hover:not(:disabled) { border-color: var(--fx-accent, #1f6feb); background: var(--fx-accent-soft, #eef3ff); }
+.fx-row button:disabled { opacity: .45; cursor: default; }
+.fx-row button.fx-on { background: var(--fx-accent-pale, #e3edff); border-color: var(--fx-accent, #1f6feb); }
+.fx-kbd, .fx-row kbd, .fx-panel kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 3px; padding: 0 5px; font: inherit; font-size: 85%; color: #555; }
+.fx-text { margin-top: 8px; color: var(--fx-muted, #777); font-size: 90%; }
+
+/* a list of choices under a place on the page (FX.menu) */
+.fx-pop { position: absolute; z-index: 50; background: #fff; border: 1px solid #999; border-radius: 4px; box-shadow: 0 3px 10px rgba(0,0,0,.25); padding: 4px; }
+.fx-input { font: inherit; border: 1px solid var(--fx-accent, #1f6feb); border-radius: 3px; padding: 0 4px; }

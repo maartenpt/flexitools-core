@@ -36,4 +36,13 @@ page `index.php?action=flexitools-admin` (global administrators, from the shared
 `create-project.pl`. See [install/README.md](install/README.md). The installer updates itself from this repository, so the `stable` channel follows `main`
 (or a `stable` branch when there is one).
 
+## The recommended workflow (and the one to test with)
+
+1. **Start** with `install-teitok.pl` on a new machine, or with `install/install-stack.pl` on a machine where TEITOK is already installed (`--channel stable|edge`).
+2. **From then on, everything goes through the `flexitools` command**: `flexitools install NAME`, `flexitools update NAME` (or all), `flexitools check [NAME]`, `flexitools list`. It runs each tool's own installer
+   (the pip install, the `teitok_modules/install-NAME.pl`, the manifest), checks the result, and keeps the record. Do not copy files into place, link them or run a tool's installer by hand on a machine you want to
+   keep reproducible; if the command cannot do something a tool needs, that is a gap in the command or in the tool's descriptor (`flexitools.json`), to be fixed there.
+3. **Test a change the same way**: publish it on the channel you test (`edge`, or the branch), then `flexitools update NAME` and `flexitools check NAME`; a change is not done until that works, because that is what users run.
+   (A development setup with links into a checkout is fine for trying code, but it is not what proves that a repo installs: new files, a renamed installer or a missing requirement only show up with the real command.)
+
 MIT; see LICENSE and CITATION.cff.
