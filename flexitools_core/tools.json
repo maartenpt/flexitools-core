@@ -159,6 +159,21 @@
    "selfinstall": true
   },
   {
+   "name": "lexistore",
+   "task": "lexicon",
+   "does": "lexicons in TEITOK: a lexicon backend with its own index and query language (LQL), and the lexicon search and entry pages",
+   "repo": "ufal/lexistore",
+   "manifest": "lex-teitok",
+   "install": "cli",
+   "installer": "teitok_modules/install-lex.pl",
+   "actions": [
+    {
+     "action": "lexsearch",
+     "title": "Lexicons"
+    }
+   ]
+  },
+  {
    "name": "flexicorp",
    "task": "search",
    "does": "multi-engine corpus search for TEITOK (Pando, CWB, Manatee, PML-TQ)",
@@ -283,14 +298,6 @@
      "title": "Area maps"
     }
    ]
-  },
-  {
-   "name": "lexistore",
-   "task": "lexicon",
-   "does": "lexicons in TEITOK: a lexicon backend with its own index, and the lexicon views",
-   "repo": "maartenpt/lexistore",
-   "manifest": "lex-teitok",
-   "install": "cli"
   }
  ]
 }
