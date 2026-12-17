@@ -11,6 +11,29 @@ var FX = window.FX = window.FX || {};
 	FX.PALETTE = ["#1f6feb", "#b8860b", "#2e7d32", "#8e24aa", "#c62828", "#00838f", "#6d4c41", "#455a64"];
 	FX.color = function ( ids, id ) { var k = Math.max(0, ids.indexOf(id)); return FX.PALETTE[k % FX.PALETTE.length]; };
 
+	// the state of a unit (a token, a cell) in a review or an edit: the same colours in every tool. FX.STATES: name -> [label, class]
+	//   open: nothing decided yet · queued: waiting for a decision · decided: settled by hand · agree: nothing to decide · changed: edited, not saved · error: wrong · linked: has a link to the other side (alignment) · selected: picked
+	FX.STATES = { open: "open", queued: "queued", decided: "decided", agree: "agree", changed: "changed", error: "error", linked: "linked", selected: "selected" };
+	// a token as a coloured chip: FX.token(form, { state, sub (small text under it), current, title, onclick, mark (text before the form), markClass })
+	FX.token = function ( form, o ) {
+		o = o || {};
+		var t = FX.el("span", "fx-tok" + (o.state && FX.STATES[o.state] ? " fx-tok-" + o.state : "") + (o.current ? " fx-cur" : ""));
+		if ( o.title ) t.title = o.title;
+		if ( o.mark ) t.appendChild(FX.el("b", "fx-tok-mark" + (o.markClass ? " " + o.markClass : ""), o.mark));
+		t.appendChild(document.createTextNode(form));
+		if ( o.sub !== undefined && o.sub !== "" ) t.appendChild(FX.el("small", "", o.sub));
+		if ( o.onclick ) t.addEventListener("click", o.onclick);
+		return t;
+	};
+
+	// a plain table: FX.table(["a", "b"], [[1, 2], ...]); numbers and the like are shown as text
+	FX.table = function ( head, rows ) {
+		var t = FX.el("table", "fx-table"), h = FX.el("tr");
+		head.forEach(function ( c ) { h.appendChild(FX.el("th", "", c)); }); t.appendChild(h);
+		rows.forEach(function ( r ) { var tr = FX.el("tr"); r.forEach(function ( c ) { tr.appendChild(FX.el("td", "", String(c))); }); t.appendChild(tr); });
+		return t;
+	};
+
 	// a toolbar in `app` (at the top, sticky): bar.button(label, hint, fn, opt), bar.sep(), bar.grow(), bar.link(label, href, title), bar.add(node)
 	//   hint: the key, shown in the title: "Space" -> "(Space)"; opt.focus: give the focus back to the app after a click (default: yes)
 	FX.bar = function ( app, opt ) {
@@ -27,6 +50,19 @@ var FX = window.FX = window.FX || {};
 		b.grow = function () { return b.add(FX.el("span", "fx-grow")); };
 		b.link = function ( label, href, title ) { var a = FX.el("a", "", label); a.href = href; if ( title ) a.title = title; return b.add(a); };
 		b.note = function () { return b.add(FX.el("span", "fx-note")); };
+		// a choice from a list: options [[value, label], ...]; onchange(value). Returns the select
+		b.select = function ( options, value, onchange, title ) {
+			var s = FX.el("select"); if ( title ) s.title = title;
+			options.forEach(function ( o ) { var x = FX.el("option", "", o[1]); x.value = o[0]; if ( o[0] === value ) x.selected = true; s.appendChild(x); });
+			s.addEventListener("change", function () { onchange(s.value); app.focus(); });
+			return b.add(s);
+		};
+		// a button that is pressed or not: fn(on); returns the button, with .set(on)
+		b.toggle = function ( label, hint, fn, on ) {
+			var x = b.button(label, hint, function () { x.set(!x.classList.contains("fx-pressed")); fn(x.classList.contains("fx-pressed")); });
+			x.set = function ( v ) { x.classList.toggle("fx-pressed", !!v); }; x.set(on);
+			return x;
+		};
 		if ( opt.parent !== false ) (opt.parent || app).appendChild(el);
 		return b;
 	};

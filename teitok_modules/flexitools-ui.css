@@ -1,7 +1,7 @@
 /* flexitools-ui: the look the interfaces of the flexi* tools share (spoken-edit, tierview, and the editors that follow). Classes fx-*, colours in
    variables, so that a tool restyles by setting the variables on its own root element (.fx-app). Components: flexitools-ui*.js (FX). */
 .fx-app { --fx-accent: #1f6feb; --fx-accent-soft: #eef3ff; --fx-accent-pale: #e3edff; --fx-error: #c62828; --fx-ok: #2e7d32; --fx-warn: #b26a00; --fx-dirty: #fff3cd; --fx-dirty-line: #d4a017;
-	--fx-soft: #f4f6f8; --fx-line: #ddd; --fx-line-strong: #bbb; --fx-muted: #777; font-family: system-ui, sans-serif; outline: none; }
+	--fx-soft: #f4f6f8; --fx-line: #ddd; --fx-line-strong: #bbb; --fx-muted: #777; --fx-tok-open: #f8c9c9; --fx-tok-queued: #ffe9b8; --fx-tok-decided: #c9eccb; --fx-tok-agree: #f2f2f2; --fx-tok-changed: var(--fx-dirty); --fx-tok-error: #f3b4b4; --fx-tok-linked: rgba(237,231,246,.55); --fx-tok-linked-line: rgba(149,126,184,.42); --fx-tok-selected: #e3f2fd; --fx-tok-selected-line: #1565c0; font-family: system-ui, sans-serif; outline: none; }
 .fx-app:fullscreen { background: #fff; overflow: auto; padding: 0 14px 14px; box-sizing: border-box; }
 .fx-app:-webkit-full-screen { background: #fff; overflow: auto; padding: 0 14px 14px; box-sizing: border-box; }
 
@@ -45,3 +45,23 @@
 /* a list of choices under a place on the page (FX.menu) */
 .fx-pop { position: absolute; z-index: 50; background: #fff; border: 1px solid #999; border-radius: 4px; box-shadow: 0 3px 10px rgba(0,0,0,.25); padding: 4px; }
 .fx-input { font: inherit; border: 1px solid var(--fx-accent, #1f6feb); border-radius: 3px; padding: 0 4px; }
+
+/* a token as a chip, coloured by its state (FX.token): the same colours in every tool that marks tokens */
+.fx-tok { display: inline-block; padding: 0 6px; margin: 0 2px; border-radius: 4px; cursor: pointer; border: 1px solid transparent; background: var(--fx-tok-agree); }
+.fx-tok-open { background: var(--fx-tok-open); }
+.fx-tok-queued { background: var(--fx-tok-queued); }
+.fx-tok-decided { background: var(--fx-tok-decided); }
+.fx-tok-agree { background: var(--fx-tok-agree); }
+.fx-tok-changed { background: var(--fx-tok-changed); }
+.fx-tok-error { background: var(--fx-tok-error); }
+.fx-tok-linked { background: var(--fx-tok-linked); border-color: var(--fx-tok-linked-line); }
+.fx-tok-selected { background: var(--fx-tok-selected); border-color: var(--fx-tok-selected-line); box-shadow: 0 0 0 2px rgba(21,101,192,.2); }
+.fx-tok.fx-cur { border-color: #2b3a4a; box-shadow: 0 0 0 2px #2b3a4a55; }
+.fx-tok small { display: block; font-size: 10px; color: var(--fx-muted); line-height: 1; text-align: center; }
+.fx-tok-mark { color: #999; font-weight: normal; margin-right: 3px; }
+.fx-tok-mark.fx-flag { color: var(--fx-error); }
+
+.fx-table { border-collapse: collapse; margin: 6px 0 10px; }
+.fx-table th, .fx-table td { border: 1px solid var(--fx-line); padding: 2px 8px; text-align: right; }
+.fx-table td:first-child, .fx-table th:first-child { text-align: left; }
+.fx-bar select { font: inherit; padding: 1px 4px; }
