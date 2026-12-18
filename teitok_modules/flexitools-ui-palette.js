@@ -8,7 +8,7 @@ FX.palette = function ( o ) {
 	var buttons = {}, api = {}, panel = FX.panel({ id: o.id || "palette", title: o.title || "Actions and keys", hint: "?", onClose: o.focus });
 	function actionButton ( action ) {
 		var info = o.keys.info(action), b = FX.el("button");
-		b.type = "button"; b.tabIndex = -1; b.title = info ? info.text : "";
+		b.type = "button"; b.tabIndex = -1; FX.hint(b, info ? info.text : "");
 		b.appendChild(FX.el("span", "fx-pl", o.short[action] || action));
 		if ( info ) b.appendChild(FX.el("kbd", "", o.keys.label(info.key)));
 		b.addEventListener("mousedown", function ( ev ) { ev.preventDefault(); });      // keep the focus in the editor
@@ -22,7 +22,7 @@ FX.palette = function ( o ) {
 		if ( row.childNodes.length || custom ) { sec.appendChild(row); panel.body.appendChild(sec); }
 	});
 	api.panel = panel;
-	api.button = FX.el("button", "", "⌨"); api.button.type = "button"; api.button.title = "actions and keys (?)"; api.button.setAttribute("aria-expanded", "false");
+	api.button = FX.el("button", "", "⌨"); api.button.type = "button"; FX.hint(api.button, "actions and keys (?)"); api.button.setAttribute("aria-expanded", "false");
 	panel.el.addEventListener("fx-toggle", function () {});
 	var toggle = panel.toggle;
 	panel.toggle = function ( on ) { toggle(on); api.button.setAttribute("aria-expanded", panel.hidden() ? "false" : "true"); };

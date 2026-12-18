@@ -1,7 +1,7 @@
 /* flexitools-ui: the look the interfaces of the flexi* tools share (spoken-edit, tierview, and the editors that follow). Classes fx-*, colours in
    variables, so that a tool restyles by setting the variables on its own root element (.fx-app). Components: flexitools-ui*.js (FX). */
 .fx-app { --fx-accent: #1f6feb; --fx-accent-soft: #eef3ff; --fx-accent-pale: #e3edff; --fx-error: #c62828; --fx-ok: #2e7d32; --fx-warn: #b26a00; --fx-dirty: #fff3cd; --fx-dirty-line: #d4a017;
-	--fx-soft: #f4f6f8; --fx-line: #ddd; --fx-line-strong: #bbb; --fx-muted: #777; --fx-tok-open: #f8c9c9; --fx-tok-queued: #ffe9b8; --fx-tok-decided: #c9eccb; --fx-tok-agree: #f2f2f2; --fx-tok-changed: var(--fx-dirty); --fx-tok-error: #f3b4b4; --fx-tok-linked: rgba(237,231,246,.55); --fx-tok-linked-line: rgba(149,126,184,.42); --fx-tok-selected: #e3f2fd; --fx-tok-selected-line: #1565c0; font-family: system-ui, sans-serif; outline: none; }
+	--fx-soft: #f4f6f8; --fx-line: #ddd; --fx-line-strong: #bbb; --fx-muted: #777; --fx-tok-open: #f8c9c9; --fx-tok-queued: #ffe9b8; --fx-tok-decided: #c9eccb; --fx-tok-agree: #f2f2f2; --fx-tok-changed: var(--fx-dirty); --fx-tok-error: #f3b4b4; --fx-tok-reviewed: #d6ecf8; --fx-tok-reviewed-line: #5b9bc4; --fx-tok-doubtful: #ffe9b8; --fx-tok-linked: rgba(237,231,246,.55); --fx-tok-linked-line: rgba(149,126,184,.42); --fx-tok-selected: #e3f2fd; --fx-tok-selected-line: #1565c0; font-family: system-ui, sans-serif; outline: none; }
 .fx-app:fullscreen { background: #fff; overflow: auto; padding: 0 14px 14px; box-sizing: border-box; }
 .fx-app:-webkit-full-screen { background: #fff; overflow: auto; padding: 0 14px 14px; box-sizing: border-box; }
 
@@ -44,6 +44,13 @@
 
 /* a list of choices under a place on the page (FX.menu) */
 .fx-pop { position: absolute; z-index: 50; background: #fff; border: 1px solid #999; border-radius: 4px; box-shadow: 0 3px 10px rgba(0,0,0,.25); padding: 4px; }
+/* the menu in it (flexitools-ui-menu.js): entries with a colour swatch and a key */
+.fx-menu { outline: 0; min-width: 14em; max-height: 60vh; overflow: auto; }
+.fx-menu-item { display: flex; align-items: center; gap: 8px; padding: 2px 8px; cursor: pointer; border-radius: 3px; white-space: nowrap; }
+.fx-menu-item .fx-pl { flex: 1; }
+.fx-menu-item.fx-menu-on { background: var(--fx-accent-pale, #e3edff); }
+.fx-menu-item kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 3px; padding: 0 5px; font: inherit; font-size: 85%; color: #555; }
+.fx-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .fx-input { font: inherit; border: 1px solid var(--fx-accent, #1f6feb); border-radius: 3px; padding: 0 4px; }
 
 /* a token as a chip, coloured by its state (FX.token): the same colours in every tool that marks tokens */
@@ -54,6 +61,9 @@
 .fx-tok-agree { background: var(--fx-tok-agree); }
 .fx-tok-changed { background: var(--fx-tok-changed); }
 .fx-tok-error { background: var(--fx-tok-error); }
+.fx-tok-reviewed { background: var(--fx-tok-reviewed); border-color: var(--fx-tok-reviewed-line); }
+.fx-tok-doubtful { background: var(--fx-tok-doubtful); }
+.fx-info { color: #555; font-size: 92%; }
 .fx-tok-linked { background: var(--fx-tok-linked); border-color: var(--fx-tok-linked-line); }
 .fx-tok-selected { background: var(--fx-tok-selected); border-color: var(--fx-tok-selected-line); box-shadow: 0 0 0 2px rgba(21,101,192,.2); }
 .fx-tok.fx-cur { border-color: #2b3a4a; box-shadow: 0 0 0 2px #2b3a4a55; }
@@ -65,3 +75,14 @@
 .fx-table th, .fx-table td { border: 1px solid var(--fx-line); padding: 2px 8px; text-align: right; }
 .fx-table td:first-child, .fx-table th:first-child { text-align: left; }
 .fx-bar select { font: inherit; padding: 1px 4px; }
+
+/* a resizable floating window (FX.panel resizable): a grip in the bottom right corner */
+.fx-panel-resizable { box-sizing: border-box; overflow: hidden; min-width: 160px; min-height: 120px; max-height: none; }
+.fx-panel-resizable .fx-panel-body { flex: 1; }
+.fx-panel-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none;
+	background: linear-gradient(135deg, transparent 45%, #999 45%, #999 52%, transparent 52%, transparent 66%, #999 66%, #999 73%, transparent 73%); }
+
+/* something under way (FX.message working): a spinner in the message line, the waiting cursor on the editor */
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+.fx-msg.fx-working::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; border: 2px solid #bbb; border-top-color: var(--fx-accent); border-radius: 50%; animation: fx-spin .8s linear infinite; }
+.fx-waiting { cursor: progress; }
