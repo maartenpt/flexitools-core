@@ -165,7 +165,11 @@ def checkout_state(d: Path, e: dict) -> dict:
         return {"exists": False}
     s = {"exists": True}
     s["branch"] = git(["symbolic-ref", "-q", "--short", "HEAD"], d)[1] if git(["symbolic-ref", "-q", "HEAD"], d)[0] == 0 else ""
-    s["origin_ok"] = remote_key(git(["config", "--get", "remote.origin.url"], d)[1]) in e["remotes"]    # as written, not as rewritten by a url.insteadOf
+    s["origin"] = git(["config", "--get", "remote.origin.url"], d)[1]
+    # as written, not as rewritten by a url.insteadOf. A checkout whose origin is a mirror or a local bare repository (a server that is fed by hand) says so itself:
+    # `git config flexitools.trust-origin true` in the checkout (only whoever can write its .git can set that; nothing comes from the command line)
+    s["trusted"] = git(["config", "--type=bool", "--get", "flexitools.trust-origin"], d)[1] == "true"
+    s["origin_ok"] = s["trusted"] or remote_key(s["origin"]) in e["remotes"]
     s["dirty"] = git(["status", "--porcelain", "--untracked-files=no"], d)[1] != ""
     return s
 
@@ -285,7 +289,7 @@ def source_steps(e: dict, what: str, d: Path, st: dict, base: Path, root: bool, 
                 steps.append(Step(f"give the checkout to {owner} (so that it can be pulled by that user)", ["chown", "-R", owner, str(d)]))
         return steps
     if not st["origin_ok"]:
-        raise ManageError(f"the checkout {d} does not come from the known repository ({e['repo']}): left alone")
+        raise ManageError(f"the checkout {d} does not come from a known repository: its origin is {st.get('origin') or '(none)'}, the known ones are {', '.join(e['remotes'])}: left alone (a mirror or a local repository that is meant: git -C {d} config flexitools.trust-origin true)")
     if dev and st["dirty"]:
         raise ManageError(f"the checkout {d} has local changes: left alone")
     who = owner_of(d) if root else ""

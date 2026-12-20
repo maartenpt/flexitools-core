@@ -72,6 +72,8 @@ and checks; the components built from source (`stack` in the catalog) are handed
   own steps are printed: asking the repositories what has changed is left out. A tool counts as installed when its checkout is in the git folder and comes from the known repository.
 * **It brings itself up to date first.** `install` and `update` pull the flexitools-core checkout (fast-forward, as its owner) and, when its code or catalog differs from what is running, reinstall it and run the
   same command again from the new copy (`FLEXITOOLS_NO_SELF_UPDATE=1` turns that off). A command installed before this existed has to be refreshed once by hand (`sh install.sh .` in the checkout).
+* **A checkout whose origin is not a known repository is left alone** (the message names the origin it found). A server that is fed by hand (an origin that is a mirror or a local bare repository such as
+  `/home/git/geomap.git`) says that it is meant: `git -C /home/git/geomap config flexitools.trust-origin true`. Only whoever can write the checkout's `.git` can set that; nothing comes from the command line.
 * **`--dev` installs or updates from the development line:** `dev` where the repository has one, else `main`. For a stack component it is handed to `install-stack.pl --dev` (kept for later runs, for the entry's own
   parts only); for the others the checkout is put on that branch (a branch of its own stays). Nothing has to be moved to `stable` before a server can use it.
 * **The release rule** (also the installer's stable channel and the admin page's): a detached checkout follows `main` where the repository has the dev/main split, else its `stable` branch, else its default branch.
