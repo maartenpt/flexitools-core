@@ -12,9 +12,11 @@ var FX = window.FX = window.FX || {};
 		o = o || {};
 		var old = document.querySelector(".fx-pop"); if ( old && old._fxClose ) old._fxClose(); else if ( old ) old.remove();
 		var box = FX.el("div", "fx-pop" + (o.cls ? " " + o.cls : "")), r = rect && rect.getBoundingClientRect ? rect.getBoundingClientRect() : (rect || { left: 20, bottom: 100 }), done = false;
-		box.appendChild(node); document.body.appendChild(box);
-		box.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - box.offsetWidth - 8)) + "px";
-		box.style.top = (window.scrollY + r.bottom + 4) + "px";
+		// fixed, in the full screen element when there is one (the page behind it is not shown), above the floating windows (FX.panel: 100000) and the map's panes and controls
+		box.appendChild(node); (document.fullscreenElement || document.webkitFullscreenElement || document.body).appendChild(box);
+		box.style.position = "fixed"; box.style.zIndex = "100001";
+		box.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - box.offsetWidth - 8)) + "px";
+		box.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - box.offsetHeight - 8)) + "px";
 		function close () { if ( done ) return; done = true; box.remove(); if ( o.onClose ) o.onClose(); }
 		box._fxClose = close;
 		return close;
