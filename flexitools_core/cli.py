@@ -41,10 +41,14 @@ def main(argv=None) -> int:
     p.add_argument("--path")
     p.add_argument("--force", action="store_true")
     p.add_argument("--add-to-path", dest="add_path", action="store_true", default=None, help="put the directory on the PATH in the shell's startup file when it is not there (asked when interactive)")
-    for verb, text in (("update", "bring an installed component up to date (pull its checkout, reinstall, check)"), ("check", "check an installed component (the tool answers, TEITOK's checks as the web user)")):
-        q = sub.add_parser(verb, help=text)
-        q.add_argument("name", help="the component")
-        where(q)
+    q = sub.add_parser("update", help="`update`: bring flexitools itself up to date and list the installed tools that have changed; `update all`: and update them all; `update NAME`: one component (pull its checkout, reinstall, check)")
+    q.add_argument("name", nargs="?", default=None, help="a component, or `all`; none: flexitools itself, and the list of what has changed")
+    where(q)
+    q = sub.add_parser("upgrade", help="the same as `update all`")
+    where(q)
+    q = sub.add_parser("check", help="check an installed component (the tool answers, TEITOK's checks as the web user)")
+    q.add_argument("name", help="the component")
+    where(q)
     where(p)
     a = ap.parse_args(argv)
     if a.cmd == "list":
@@ -83,6 +87,9 @@ def main(argv=None) -> int:
             ap.error("install wrapper needs the tool")
         from .launcher import install
         return install(a.tool, a.path, a.venv, a.force, add_path=a.add_path)
+    if a.cmd in ("update", "upgrade") and (a.cmd == "upgrade" or a.name in (None, "all")):          # like apt: no name = itself and the news, all = everything that changed
+        from . import manage
+        return manage.update_all(a.name is None and a.cmd == "update", dry_run=a.dry_run, gitdir=a.git_folder, venv=a.venv, shared=a.shared, modules=a.modules, dev=a.dev, with_requires=a.with_requires)
     if a.cmd in ("install", "update", "check"):
         from . import manage
         name = a.what if a.cmd == "install" else a.name

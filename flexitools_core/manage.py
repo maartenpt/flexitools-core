@@ -505,6 +505,89 @@ def refresh_self(gitdir: str = "", out: Callable[[str], None] = print) -> None:
     os.execv(sys.executable, [sys.executable, "-I", "-m", "flexitools_core", *sys.argv[1:]])      # -I: not the current folder (inside the checkout it would import the checkout's package, and as root write __pycache__ there)
 
 
+# ---------------------------------------------------------------- apt-like: `flexitools update` and `flexitools update all`
+
+def outdated(gitdir: str = "", dev: bool = False, fetch: bool = True) -> list[dict]:
+    """The installed components (those with a checkout in the git folder that comes from the known repository) and what an update would bring: {name, behind (commits),
+    log (the last subjects), dirty, error}. `fetch` asks the repository (read-only for the working tree; as the checkout's owner)."""
+    base = git_folder(gitdir)
+    out, seen = [], set()
+    for name, e in sorted(catalog().items()):
+        d = base / e["checkout"]
+        if d in seen:
+            continue
+        st = checkout_state(d, e)
+        if not st["exists"] or not st["origin_ok"]:
+            continue
+        seen.add(d)
+        rec = {"name": name, "behind": 0, "log": [], "dirty": st["dirty"], "error": ""}
+        out.append(rec)
+        if fetch and git(["fetch", "-q", "origin"], d)[0] != 0:
+            rec["error"] = "the repository could not be reached"
+            continue
+        target = f"origin/{dev_branch(d)}" if dev else follow_target(d, st)
+        code, n = git(["rev-list", "--count", f"HEAD..{target}"], d)
+        if code != 0 or not n.isdigit():
+            rec["error"] = f"cannot compare with {target}"
+            continue
+        rec["behind"] = int(n)
+        if rec["behind"]:
+            if git(["merge-base", "--is-ancestor", "HEAD", target], d)[0] != 0:
+                rec["error"] = "has commits of its own: needs a hand"
+            rec["log"] = [x for x in git(["log", "--format=%s", "-n", "3", f"HEAD..{target}"], d)[1].splitlines() if x]
+    return out
+
+
+def report(items: list[dict], out: Callable[[str], None] = print) -> list[str]:
+    """Say which installed components have changed upstream (like `apt list --upgradable`); returns the names that `update all` would update."""
+    todo = [x for x in items if x["behind"] and not x["error"] and not x["dirty"]]
+    odd = [x for x in items if x["error"] or (x["dirty"] and x["behind"])]
+    if todo:
+        out(f"\n{len(todo)} installed {'tool has' if len(todo) == 1 else 'tools have'} changed:")
+        for x in todo:
+            out(f"  {x['name']:14} {x['behind']} new commit{'s' if x['behind'] != 1 else ''}" + (f"   ({'; '.join(x['log'])}{'; …' if x['behind'] > len(x['log']) else ''})" if x["log"] else ""))
+    for x in odd:
+        out(f"  {x['name']:14} left alone: " + (x["error"] or "it has local changes"))
+    if todo:
+        out("\nUpdate them all with `flexitools update all`, or one with `flexitools update NAME`.")
+    elif not odd:
+        out("\nEverything installed is up to date.")
+    return [x["name"] for x in todo]
+
+
+def update_all(names_only: bool, dry_run: bool = False, **where) -> int:
+    """`flexitools update` (names_only: flexitools itself, then the list of what has changed) and `flexitools update all` (flexitools itself, then every installed tool that has)."""
+    gitdir = where.get("gitdir", "")
+    if not dry_run:
+        refresh_self(gitdir)                                         # the newest catalog and steps first (runs the command again from them when its code changed)
+    code = main("update", "flexitools", dry_run=dry_run, **where)    # flexitools itself
+    if code:
+        return code
+    if dry_run:
+        print("\n(dry run: what else has changed is not looked up)")
+        return 0
+    try:
+        items = [x for x in outdated(gitdir, dev=where.get("dev", False)) if x["name"] != "flexitools"]
+    except ManageError as x:
+        print(f"flexitools update: {x}", file=sys.stderr)
+        return 2
+    if names_only:
+        report(items)
+        return 0
+    names = report(items, out=lambda t: None)
+    if not names:
+        report(items)
+        return 0
+    failed = []
+    for name in names:
+        print(f"\n== {name}")
+        if main("update", name, **where):
+            failed.append(name)
+    print(f"\nUpdated {len(names) - len(failed)} of {len(names)}." + (f" Not updated: {', '.join(failed)}." if failed else ""))
+    report([x for x in items if x["name"] not in names])              # what was left alone, and why
+    return 1 if failed else 0
+
+
 def main(what: str, name: str, *, dry_run: bool = False, **where) -> int:
     if what in ("install", "update") and name != "flexitools" and not dry_run:
         refresh_self(where.get("gitdir", ""))
